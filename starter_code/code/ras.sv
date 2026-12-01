@@ -14,28 +14,69 @@
  * Outputs:
  * 1) predicted target address target_o
  * 2) empty stack signal em_flag_o
+ * 3) stack occupancy pointer ptr_o (for mispredict checkpoint)
  */
-
 
 `include "constants.svh"
 
-module pre_decode 
-#(
-    parameter int DWIDTH=32,
-    parameter int AWIDTH=32
+module ras #(
+    parameter int DWIDTH = 32,
+    parameter int AWIDTH = 32,
+    parameter int DEPTH = 8,
+    parameter int PTR_BITS = $clog2(DEPTH + 1)
 )(
-// inputs 
-input logic clk,
-input logic rst,
-input logic push_en_i,
-input logic [AWIDTH-1:0] push_a_i,
-input logic pop_en_i,
-input logic rstr_en_i,
-input logic [] rstr_ptr_i,
+    // inputs
+    input logic clk,
+    input logic rst,
+    input logic push_en_i,
+    input logic [AWIDTH-1:0] push_a_i,
+    input logic pop_en_i,
+    input logic rstr_en_i,
+    input logic [PTR_BITS-1:0] rstr_ptr_i,
 
-// outputs
-output logic [AWIDTH-1:0] target_o,
-output logic em_flag_o
+    // outputs
+    output logic [AWIDTH-1:0] target_o,
+    output logic em_flag_o,
+    output logic [PTR_BITS-1:0] ptr_o
 );
+    localparam int IDX_BITS = $clog2(DEPTH);
+
+    logic [AWIDTH-1:0] stack [DEPTH];
+    logic [PTR_BITS-1:0] count;
+    logic [IDX_BITS-1:0] top_idx;
+    logic [IDX_BITS-1:0] push_idx;
+
+    assign em_flag_o = (count == '0);
+    assign ptr_o = count;
+    assign top_idx = IDX_BITS'(count - 1'b1);
+    assign push_idx = IDX_BITS'(count);
+    assign target_o = em_flag_o ? '0 : stack[top_idx];
+
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst) begin
+            count <= '0;
+            for (int i = 0; i < DEPTH; i++) begin
+                stack[i] <= '0;
+            end
+        end else if (rstr_en_i) begin
+            count <= rstr_ptr_i;
+        end else begin
+            if (pop_en_i && !em_flag_o && !(push_en_i)) begin
+                count <= count - 1'b1;
+            end else if (push_en_i && pop_en_i && !em_flag_o) begin
+                stack[top_idx] <= push_a_i;
+            end else if (push_en_i && !pop_en_i) begin
+                if (count == DEPTH[PTR_BITS-1:0]) begin
+                    for (int i = 0; i < DEPTH - 1; i++) begin
+                        stack[i] <= stack[i + 1];
+                    end
+                    stack[DEPTH - 1] <= push_a_i;
+                end else begin
+                    stack[push_idx] <= push_a_i;
+                    count <= count + 1'b1;
+                end
+            end
+        end
+    end
 
 endmodule : ras
