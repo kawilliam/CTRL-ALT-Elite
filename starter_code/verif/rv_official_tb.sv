@@ -11,7 +11,9 @@
 `endif
 
 
-module rv_official_tb;
+module rv_official_tb #(
+   parameter int CORE_STAGE = 5   // feature ladder, overridden with -GCORE_STAGE
+);
 
    logic clk = 0;
    logic rst = 1;
@@ -31,7 +33,8 @@ module rv_official_tb;
 
    rv_core #(
       .AWIDTH(AWIDTH),
-      .DWIDTH(DWIDTH)
+      .DWIDTH(DWIDTH),
+      .CORE_STAGE(CORE_STAGE)
    ) hut (
       .clk(clk),
       .reset(rst),

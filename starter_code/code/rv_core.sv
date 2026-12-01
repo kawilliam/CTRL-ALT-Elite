@@ -14,7 +14,12 @@ module rv_core
   import frontend_pkg::*;
 #(
   parameter int AWIDTH = 32,
-  parameter int DWIDTH = 32
+  parameter int DWIDTH = 32,
+  // Stage ladder: rebuilds the core at any point in its history.
+  //   0 bare pipeline            3 + early resolution
+  //   1 + pre-decoder            4 + load-use forwarding
+  //   2 + BHT/BTB                5 + jalr in decode (shipped)
+  parameter int CORE_STAGE = 5
 )(
   input logic clk,
   input logic reset,
@@ -147,10 +152,22 @@ module rv_core
     // Valid instruction check
     assign is_insn_en = ~(flush | flush_d);
 
-    // Fusion
+    // ======================================================================
+    // Feature ladder. Every stage is a strict superset of the one below it,
+    // so CORE_STAGE = N reproduces the build that was measured for stage N.
+    // Each feature is a named generate block, so the disabled configuration
+    // produces no logic at all and the hierarchy shows what is active.
+    // ======================================================================
+    localparam bit F_PREDECODE = (CORE_STAGE >= 1);  // g_predecode
+    localparam bit F_PREDICT   = (CORE_STAGE >= 2);  // g_predict
+    localparam bit F_EARLY_RES = (CORE_STAGE >= 3);  // g_early_res
+    localparam bit F_LOAD_FWD  = (CORE_STAGE >= 4);  // g_load_fwd
+    localparam bit F_JALR_D    = (CORE_STAGE >= 5);  // part of g_early_res
+
     localparam bit BTB_ENABLE = 1'b1;   // probe mask: 0 disables target prediction for jalr
     wire btb_hit_raw;
-    assign btb_hit = BTB_ENABLE & btb_hit_raw;
+    wire pre_redir;                     // pre-decoder redirect, gated by the stage
+    assign pre_redir = F_PREDECODE && pre_en_redir;
 
 
     // Branch prediction: jal is redirected by the pre-decoder (target is exact).
@@ -177,17 +194,17 @@ module rv_core
     // else                                         next = pc + 4
     assign f_pc = (mispredict) ? e_npc
                 : (flush_d) ? d_npc
-                : (pre_en_redir) ? pre_target
+                : (pre_redir) ? pre_target
                 : (bp_taken) ? bp_target
                 : pc;
 
     // Save our guess for this instruction, to be checked in execute
-    assign f_pred_npc = (pre_en_redir) ? pre_target
+    assign f_pred_npc = (pre_redir) ? pre_target
                       : (bp_taken) ? bp_target
                       : pc + 32'd4;
 
     // Checks if next anything other than pc + 4, feeds to fetch module
-    assign jump_branch = mispredict || flush_d || pre_en_redir  || bp_taken;
+    assign jump_branch = mispredict || flush_d || pre_redir  || bp_taken;
 
     // stall and flush logic instantiation
     // For stage 1, you do not need to modify this
@@ -216,49 +233,75 @@ module rv_core
     
     
 
-    pre_decode #(
-        .AWIDTH(32),
-        .DWIDTH(32)
-    ) pre_decode1 (
-      .insn_i(f_insn),
-      .pc_i(pc),
-      .is_insn_i(is_insn_en),
-      .target_o(pre_target),
-      .ra_o(pre_ra),
-      .cfit_o(pre_cfi),
-      .is_call_o(pre_en_call),
-      .is_ret_o(pre_en_ret),
-      .is_redir_o(pre_en_redir)
-    );
+    generate
+      if (F_PREDECODE) begin : g_predecode
+        pre_decode #(
+            .AWIDTH(32),
+            .DWIDTH(32)
+        ) pre_decode1_inst (
+          .insn_i(f_insn),
+          .pc_i(pc),
+          .is_insn_i(is_insn_en),
+          .target_o(pre_target),
+          .ra_o(pre_ra),
+          .cfit_o(pre_cfi),
+          .is_call_o(pre_en_call),
+          .is_ret_o(pre_en_ret),
+          .is_redir_o(pre_en_redir)
+        );
+      end else begin : g_predecode_off
+      // Stage 0: no pre-decode. jal resolves in execute, as it did originally.
+      assign pre_target  = '0;
+      assign pre_ra      = '0;
+      assign pre_cfi     = CFI_NONE;
+      assign pre_en_call = 1'b0;
+      assign pre_en_ret  = 1'b0;
+      assign pre_en_redir = 1'b0;
+      end
+    endgenerate
 
     // BHT: direction of conditional branches, trained in execute
-    bht #(
-        .AWIDTH(32),
-        .INDEX_BITS(6)
-    ) bht1 (
-      .clk(clk),
-      .rst(reset),
-      .pc_i(pc),
-      .update_i(dx_opcode == `B_TYPE),
-      .update_pc_i(dx_pc),
-      .update_taken_i(e_brtaken),
-      .taken_o(bht_taken)
-    );
+    generate
+      if (F_PREDICT) begin : g_bht
+        bht #(
+            .AWIDTH(32),
+            .INDEX_BITS(6)
+        ) bht1 (
+          .clk(clk),
+          .rst(reset),
+          .pc_i(pc),
+          .update_i(dx_opcode == `B_TYPE),
+          .update_pc_i(dx_pc),
+          .update_taken_i(e_brtaken),
+          .taken_o(bht_taken)
+        );
+      end else begin : g_bht_off
+        assign bht_taken = 1'b0;
+      end
+    endgenerate
 
     // BTB: targets of jalr, written in execute
-    btb #(
-        .AWIDTH(32),
-        .INDEX_BITS(6)
-    ) btb1 (
-      .clk(clk),
-      .rst(reset),
-      .pc_i(pc),
-      .update_i(e_pcsel),
-      .update_pc_i(dx_pc),
-      .update_target_i(e_res),
-      .hit_o(btb_hit_raw),
-      .target_o(btb_target)
-    );
+    generate
+      if (F_PREDICT) begin : g_btb
+        btb #(
+            .AWIDTH(32),
+            .INDEX_BITS(6)
+        ) btb1 (
+          .clk(clk),
+          .rst(reset),
+          .pc_i(pc),
+          .update_i(e_pcsel),
+          .update_pc_i(dx_pc),
+          .update_target_i(e_res),
+          .hit_o(btb_hit_raw),
+          .target_o(btb_target)
+        );
+        assign btb_hit = BTB_ENABLE & btb_hit_raw;   // probe mask lives with the unit
+      end else begin : g_btb_off
+        assign btb_hit    = 1'b0;
+        assign btb_target = '0;
+      end
+    endgenerate
 
 
     // ---------- F/D ---------- //
@@ -383,17 +426,28 @@ module rv_core
     // because flush_d only clears the F/D register the jalr itself continues into X
     // and still writes its link register. Execute must not redirect it a second
     // time, which is what dx_resolved suppresses.
-    wire d_is_jalr = (d_opcode == `I_TYPE_JALR);
+    wire d_is_jalr = (d_opcode == `I_TYPE_JALR) && F_JALR_D;
 
-    assign d_npc = d_is_jalr         ? (d_br_rs1 + d_imm)
-                 : d_brtaken         ? (d_pc + d_imm)
-                 :                     (d_pc + 32'd4);
+    generate
+      if (F_EARLY_RES) begin : g_early_res
+        assign d_npc = d_is_jalr ? (d_br_rs1 + d_imm)
+                     : d_brtaken ? (d_pc + d_imm)
+                     :             (d_pc + 32'd4);
 
-    // Disagreement with the prediction registered with this instruction. Suppressed
-    // while the hazard logic holds D, when the operand is not final.
-    assign mispredict_d = (d_opcode == `B_TYPE || d_is_jalr) && !hazard && (fd_pred_npc != d_npc);
-    assign flush_d      = mispredict_d;
-    wire   d_jalr_resolved = mispredict_d && d_is_jalr;
+        // Disagreement with the prediction registered with this instruction.
+        // Suppressed while the hazard logic holds D, when the operand is not final.
+        assign mispredict_d = (d_opcode == `B_TYPE || d_is_jalr) && !hazard && (fd_pred_npc != d_npc);
+        assign flush_d      = mispredict_d;
+      end else begin : g_late_res
+        // Stages 0-2: conditional branches resolve in execute, as they did before
+        // the early-resolution experiment.
+        assign d_npc        = '0;
+        assign mispredict_d = 1'b0;
+        assign flush_d      = 1'b0;
+      end
+    endgenerate
+
+    wire d_jalr_resolved = F_JALR_D && mispredict_d && d_is_jalr;
 
     // ---------- D/X ---------- //
     // D/X instantiation
@@ -460,11 +514,21 @@ module rv_core
     // A load in M supplies its data straight from the memory output: xm_wdata has
     // no memory-data case, and that omission is the only reason the load-use stall
     // exists. The memory is combinational, so m_data_o is valid in M.
-    wire [31:0] m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
+    wire [31:0] m_fwd_data;
+    generate
+      if (F_LOAD_FWD) begin : g_load_fwd
+        assign m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
+        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
+        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
+      end else begin : g_no_load_fwd
+        // A load supplies no forwardable data in M, so it waits for writeback.
+        assign m_fwd_data = xm_wdata;
+        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1) && !`X_M[`MEMREN];
+        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2) && !`X_M[`MEMREN];
+      end
+    endgenerate
 
-    assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
     assign wx_rs1 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs1);
-    assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
     assign wx_rs2 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs2);
     assign fwd_rs1 = mx_rs1 ? m_fwd_data : wx_rs1 ? wb_data : dx_rs1data;
     assign fwd_rs2 = mx_rs2 ? m_fwd_data : wx_rs2 ? wb_data : dx_rs2data;
@@ -497,13 +561,33 @@ module rv_core
     // Conditional branches are resolved in D (see the early-resolution block), so
     // only jal/jalr and fused pairs are still checked here. Leaving B_TYPE in
     // makes the X-stage redirect win over the D-stage one and cancels the gain.
-    assign e_ctrl = e_pcsel && !dx_resolved;
+    generate
+      if (F_EARLY_RES) begin : g_ctrl_d
+        assign e_ctrl = e_pcsel && !dx_resolved;   // branches resolved in D
+      end else begin : g_ctrl_x
+        // Every branch reaches here, taken or not: a branch predicted taken but
+        // not taken must still be checked, or fetch stays on the wrong path.
+        // J_TYPE is listed explicitly: with the pre-decoder disabled, jal has no
+        // other redirect path, and nothing else sets e_pcsel for it.
+        assign e_ctrl = (dx_opcode == `B_TYPE) || (dx_opcode == `J_TYPE) || e_pcsel;
+      end
+    endgenerate
 
 
 
     // Where does the program really go next? Conditional branches no longer reach
     // here -- they resolve in D -- so this only covers jal and jalr.
-    assign e_npc = (e_brtaken || e_pcsel) ? e_res : (dx_pc + 32'd4);
+    generate
+      if (F_EARLY_RES) begin : g_npc_d
+        // Branches resolved in D never need this; it covers jal and jalr.
+        assign e_npc = (e_brtaken || e_pcsel) ? e_res : (dx_pc + 32'd4);
+      end else begin : g_npc_x
+        // Stages 0-2 also resolve branches and jal here, so a not-taken branch
+        // must still fall through to pc+4 while jal takes the ALU target.
+        assign e_npc = (e_brtaken || e_pcsel || (dx_opcode == `J_TYPE))
+                       ? e_res : (dx_pc + 32'd4);
+      end
+    endgenerate
 
     // Compare with what fetch saved
     assign mispredict = e_ctrl && (dx_pred_npc != e_npc);
@@ -639,9 +723,17 @@ module rv_core
     // A load-use pair now stalls only when the consumer needs the value in D, i.e.
     // a branch or jalr being compared there. Every other consumer forwards from M
     // via m_fwd_data and no longer waits a cycle.
-    wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR);
-    assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
-                         && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
+    generate
+      if (F_LOAD_FWD) begin : g_haz_narrow
+        wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
+        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
+                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
+      end else begin : g_haz_stall
+        // Stages 0-3: any load-use pair stalls one cycle.
+        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0)
+                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2 && d_opcode != `S_TYPE));
+      end
+    endgenerate
     // wire hazard_x = `D_X[`REGWREN] && (dx_rd != 5'd0) && ((dx_rd == d_rs1) || (dx_rd == d_rs2));
     // wire hazard_m = `X_M[`REGWREN] && (xm_rd != 5'd0) && ((xm_rd == d_rs1) || (xm_rd == d_rs2));
     // wire hazard_w = `M_W[`REGWREN] && (mw_rd != 5'd0) && ((mw_rd == d_rs1) || (mw_rd == d_rs2));

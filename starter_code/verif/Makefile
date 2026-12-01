@@ -11,6 +11,8 @@ OBJ_DIR         = $(VERIF_DIR)/obj_dir_$(TOP_MODULE)
 
 # --- COMPILER CONFIG ---
 VERILATOR ?= verilator
+# CORE_STAGE for the feature ladder (see code/rv_core.sv)
+STAGE ?= 5
 
 # Tracing Flags: Pass DT=1 or DT=2 on CLI
 TRACE_FLAGS := --trace --timing
@@ -86,6 +88,7 @@ compile-tb: $(SIM_DIR)
 		--top-module $(TOP_MODULE) \
 		-CFLAGS "-DVM_PREFIX=V$(TOP_MODULE) -DVL_TOP=V$(TOP_MODULE)" \
 		-DSIMULATION \
+		-GCORE_STAGE=$(STAGE) \
 		-DMEM_DEPTH=1048576 \
 		$(TRACE_FLAGS) \
 		$(TB_SRC) \
