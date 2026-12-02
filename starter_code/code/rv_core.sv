@@ -162,7 +162,7 @@ module rv_core
     // Execute checks the prediction and redirects (flushing 2 instructions) only on a mispredict.
 
     assign ras_push = pre_en_call && is_insn_en && pc_en;
-    assign ras_pop  = pre_en_ret && is_insn_en && !ras_empty;
+    assign ras_pop  = pre_en_ret  && is_insn_en && pc_en && !ras_empty;
     assign use_ras  = pre_en_ret && !ras_empty;
     assign use_btb  = (pre_cfi == CFI_JALR) && !use_ras && btb_hit;
 
