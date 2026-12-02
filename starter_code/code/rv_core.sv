@@ -10,6 +10,13 @@
 
 `include "constants.svh"
 
+// Default stage for elaboration. Simulation overrides the parameter with
+// -GCORE_STAGE (see verif/Makefile); synthesis has no -G, so it sets this
+// macro instead (synthesis/fmax_sweep.sh does it for you).
+`ifndef CORE_STAGE_DEFAULT
+  `define CORE_STAGE_DEFAULT 5
+`endif
+
 module rv_core
   import frontend_pkg::*;
 #(
@@ -19,7 +26,7 @@ module rv_core
   //   0 bare pipeline            3 + early resolution
   //   1 + pre-decoder            4 + load-use forwarding
   //   2 + BHT/BTB                5 + jalr in decode (shipped)
-  parameter int CORE_STAGE = 5
+  parameter int CORE_STAGE = `CORE_STAGE_DEFAULT
 )(
   input logic clk,
   input logic reset,

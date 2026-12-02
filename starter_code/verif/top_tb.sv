@@ -190,6 +190,14 @@ initial begin
          @(posedge clk);
 
          total_cycles++;
+         // +trace: one line per cycle, for the demo. Shows the phases where the
+         // design extension acts: flush_d is a branch resolved in decode,
+         // mispredict is an execute-stage redirect, stall is a load-use hold.
+         if ($test$plusargs("trace")) begin
+            $display("cyc %3d  pc=%08h  insn=%08h  flush=%b flush_d=%b mispred=%b stall=%b",
+                     total_cycles, hut.pc, hut.f_insn, hut.flush, hut.flush_d,
+                     hut.mispredict, hut.stall);
+         end
          if (hut.flush) begin
             squashes++;
          end

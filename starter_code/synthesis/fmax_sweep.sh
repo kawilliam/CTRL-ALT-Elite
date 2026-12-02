@@ -13,11 +13,18 @@
 set -e
 PERIODS="${PERIODS:-10 8 6 5 4 3 2.5 2}"
 SCRIPT="${SCRIPT:-synthesis/synthesis.ys}"
+STAGE="${STAGE:-5}"
 
-echo "=== mapping (yosys) with $SCRIPT ==="
-yosys "$SCRIPT" > synthesis/yosys.log 2>&1 || {
+SYNTH_YS="$(mktemp -t synth_stage.XXXXXX.ys)"
+sed "s/read_slang -D SYNTHESIS/read_slang -D SYNTHESIS -D CORE_STAGE_DEFAULT=$STAGE/" \
+    "$SCRIPT" > "$SYNTH_YS"
+echo "=== mapping (yosys): $SCRIPT, CORE_STAGE=$STAGE ==="
+yosys "$SYNTH_YS" > synthesis/yosys.log 2>&1 || {
     echo "yosys failed; see synthesis/yosys.log"; exit 1; }
 echo "script: $SCRIPT  (synthesis_nomem.ys = pipeline only, memory blackboxed)"
+area=$(grep -o "Chip area for module '[^']*': [0-9.]*" synthesis/yosys.log | tail -1 | awk '{print $NF}')
+cells=$(grep -oE "Number of cells: *[0-9]+" synthesis/yosys.log | tail -1 | awk '{print $NF}')
+echo "area: ${area:-unknown} um^2   cells: ${cells:-unknown}"
 
 printf '%-12s %-14s %-12s %-10s\n' "constraint" "slack_ns" "period_min" "fmax_MHz"
 for P in $PERIODS; do
