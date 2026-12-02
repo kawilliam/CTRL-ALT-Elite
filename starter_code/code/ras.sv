@@ -75,7 +75,7 @@ module ras #(
                 end
                     
                     count <= count + 1'b1;
-                end
+                
             end
         end
     end
