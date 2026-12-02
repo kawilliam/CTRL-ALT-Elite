@@ -12,7 +12,15 @@
 # only while f_on/f_off > 1048/1339 = 0.782.
 
 read_liberty synthesis/sky130nm.lib
-read_verilog synth.v
+# Which netlist to time. synthesis.ys writes synth.v and synthesis_nomem.ys
+# writes synth_nomem.v, so reading a fixed filename would silently time the
+# previous run for one of them. ./synthesis/fmax_sweep.sh sets NETLIST.
+if {[info exists ::env(NETLIST)]} {
+    set netlist $::env(NETLIST)
+} else {
+    set netlist "synth.v"
+}
+read_verilog $netlist
 link_design rv_core
 
 set period 10.0
