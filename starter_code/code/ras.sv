@@ -67,7 +67,8 @@ module ras #(
                 stack[top_idx] <= push_a_i;
             end else if (push_en_i && !pop_en_i) begin
                 if (count == DEPTH[PTR_BITS-1:0]) begin
-                    for (int i = 0; i < DEPTH - 1; i++) begin
+                    stack[push_idx] <= push_a_i;
+                    count <= count + 1'b1;
                         stack[i] <= stack[i + 1];
                     end
                     stack[DEPTH - 1] <= push_a_i;
