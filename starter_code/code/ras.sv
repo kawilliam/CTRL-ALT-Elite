@@ -66,16 +66,10 @@ module ras #(
             end else if (push_en_i && pop_en_i && !em_flag_o) begin
                 stack[top_idx] <= push_a_i;
             end else if (push_en_i && !pop_en_i) begin
-                if (count == DEPTH[PTR_BITS-1:0]) begin
+                if (count != DEPTH[PTR_BITS-1:0]) begin
                     stack[push_idx] <= push_a_i;
-                    
-                   
-                    end
-                    stack[DEPTH - 1] <= push_a_i;
-                end
-                    
                     count <= count + 1'b1;
-                
+                end
             end
         end
     end
