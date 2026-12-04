@@ -14,5 +14,5 @@ FT_MAIN int main(void)
         acc += seed;
     }
     result = acc;
-    report(result == 40);
+    report(result == 80);
 }

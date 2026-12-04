@@ -8,7 +8,7 @@ way they are.
 | `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `scripts/stage_sweep.py` |
 | `branch_tests/` | four tests for the branch features: three that improve, one with no branches | stages 1 → 3 |
 | `ras_tests/` | four tests for the return-address stack: three that improve, one with no calls | stages 5 → 6 |
-| `macro_op_tests/` | four tests written for the fusion pattern; they show why fusion was rejected | `scripts/objdump_analysis.py` |
+| `macro_op_tests/` | four tests written for the fusion pattern; they show why fusion was rejected | `scripts/stats.py static` |
 
 ## Building
 
