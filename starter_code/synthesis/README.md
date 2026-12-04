@@ -58,3 +58,38 @@ Measured this way (full design, 256-word memory, stage 6):
 
 Frequency still needs `fmax_sweep.sh` on an EA machine, which fills the same
 CSV with an fmax column.
+
+## Timing on a laptop: Yosys + OpenSTA in Docker
+
+`sta` in yosys 0.71 is a stub (no options, no paths), but OpenSTA is available as
+a container. This runs the repository's own `timing.tcl` against a netlist
+produced by `local_yosys_area.sh`:
+
+```bash
+brew install yosys
+./synthesis/local_yosys_area.sh 6          # writes area; the netlist step is below
+# build synth.v with the shim flow, then:
+export PERIOD=10 NETLIST=synth.v
+docker pull --platform linux/amd64 openroad/opensta:latest
+docker run --rm --platform linux/amd64 -v "$PWD":/work -w /work \
+  -e PERIOD -e NETLIST --entrypoint /OpenSTA/build/sta \
+  openroad/opensta:latest -exit synthesis/timing.tcl
+```
+
+It prints `RESULT worst_slack_ns` / `period_min_ns` / `fmax_mhz` plus the full
+`report_checks` path, including start and end points.
+
+### Read the number with suspicion
+
+Measured this way the design reports 17.8 MHz (stage 6, memory included) and
+25.5 MHz (stage 5), but the worst path starts with a **34 ns clock-to-Q on one
+flop** followed by a **10 ns single gate**. Neither exists in sky130; both are
+fanout/load artifacts, because yosys does not buffer for fanout and OpenSTA has
+no wire-load model here. The path *structure* is meaningful -- it is the
+PC-to-PC redirect loop, through the instruction-memory mux tree -- but the
+magnitude, and therefore any comparison between stages, is not.
+
+For a frequency you can quote, use librelane (OpenROAD) on an EA machine: it
+buffers, applies wire loads, and produces a number that means something.
+
+Area is not affected by that problem and is reported normally.

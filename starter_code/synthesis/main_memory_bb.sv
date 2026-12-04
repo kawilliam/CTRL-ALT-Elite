@@ -24,7 +24,6 @@ module main_memory #(
     input  logic clk,
     input  logic rst,
     input  logic [AWIDTH-1:0] pc_i,
-    input  logic [AWIDTH-1:0] pc2_i,
     input  logic [AWIDTH-1:0] addr_i,
     input  logic [DWIDTH-1:0] data_i,
     input  logic [(DWIDTH/8)-1:0] bytelane_i,
@@ -33,7 +32,6 @@ module main_memory #(
     input  logic insnen_i,
     // outputs
     output logic [DWIDTH-1:0] insn_o,
-    output logic [DWIDTH-1:0] insn2_o,
     output logic [DWIDTH-1:0] data_o
 );
     // no body: hierarchy treats this as a blackbox
