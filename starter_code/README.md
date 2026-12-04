@@ -4,7 +4,8 @@ This is the starter code for YorkU's EECS 4201 course project that progressively
 SystemVerilog is the hardware descriptive language (HDL) used to implement the core.
 
 ## Project structure
-There are three main directories: `code`, `verif` and `synthesis`.
+Four directories carry the project: `code` (the design), `verif` (the harness),
+`synthesis` (the flow and its library) and `scripts` (everything you run).
 The `code` directory houses the main hardware logic design, the `verif` holds the build scripts and sample tests to verify and simulate your design, and the `synthesis` holds the synthesis scripts and cell library.
 
 ## Code structure
