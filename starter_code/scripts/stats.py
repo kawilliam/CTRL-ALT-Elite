@@ -56,6 +56,8 @@ def stages(args):
     extra = ["--stages"] + args.stages.split() if args.stages else []
     if args.synth:
         extra.append("--synth")
+    if args.fmax:
+        extra.append("--fmax")
     if args.csv:
         extra += ["--csv", args.csv]
     return run("stage_sweep.py", extra, "stages: the feature ladder")
@@ -68,6 +70,8 @@ def main():
                     choices=["static", "cycles", "stages", "all"])
     ap.add_argument("files", nargs="*", help="objdump listings for 'static'")
     ap.add_argument("--synth", action="store_true")
+    ap.add_argument("--fmax", action="store_true",
+                    help="also show fmax and MIPS (EA-machine numbers only)")
     ap.add_argument("--stages", help="e.g. '4 5 6'")
     ap.add_argument("--csv")
     args = ap.parse_args()
