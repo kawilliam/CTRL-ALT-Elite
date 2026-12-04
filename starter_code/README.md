@@ -23,6 +23,36 @@ The following files are present in the `code` directory:
 - `writeback.sv`: Implements the writeback stage
 - `stall_flush_logic.sv`: Implements the stall and flush logic
 
+## Quick start
+
+Everything this project reports is produced by a script; nothing is typed by
+hand. From `starter_code/`:
+
+```bash
+make tools       # what is installed, and what each missing tool disables
+make test        # the 69-test suite (needs verilator)
+make measure     # cycles, CPI, overhead, geomean speedup per suite
+make synth STAGE=6      # sky130 area, and fmax when docker is available
+make stages      # the feature ladder in one table: cycles + area + fmax
+make everything  # all of the above, instructor suite included
+```
+
+`make tools` is the right first command on a fresh clone: it names each missing
+tool and the command that installs it, and says which numbers you lose without
+it. The cycle counts need only verilator; area needs yosys; fmax needs Docker
+with the `openroad/opensta` image. Missing tools leave `--` in the tables rather
+than a made-up value.
+
+The core can be rebuilt at any point in its history with one parameter:
+
+```bash
+make run -C verif/ TEST_DIR=benchmarks/professor TEST=Fibo -- STAGE=2
+```
+
+`STAGE=0` is the bare pipeline, `STAGE=2` adds BHT/BTB, `STAGE=3` early branch
+resolution, `STAGE=4` load-use forwarding, `STAGE=5` jalr in decode, and
+`STAGE=6` (the default) the return-address stack.
+
 ## Synthesis
 You will synthesis your design using a 130nm library provided by Skywater + Google. To run the synthesis, in a terminal on the EA machine, invoke the librelane suite of EDA tools by executing `librelane`. This will open a nix-shell. After that invoke `yosys synthesis/synthesis.ys`. yosys will run a series of hardware optimizations and do a technology mapping against the 130nm library and generate a report. 
 
