@@ -147,6 +147,13 @@ module rv_core
     logic bht_taken;                  // BHT: branch at pc predicted taken
     logic btb_hit;                    // BTB: pc has a stored target
     logic [AWIDTH-1:0] btb_target;    // BTB: stored target for pc
+    logic ras_empty;                  // RAS: no return address held
+    logic [AWIDTH-1:0] ras_target;    // RAS: top of stack
+    logic [RAS_PTR_BITS-1:0] ras_ptr; // RAS: occupancy
+    logic ras_push, ras_pop, use_ras, use_btb;
+    logic [RAS_PTR_BITS-1:0] f_ras_ptr;   // pointer after this insn's push/pop
+    logic [RAS_PTR_BITS-1:0] fd_ras_ptr;  // checkpoint carried to D
+    logic [RAS_PTR_BITS-1:0] dx_ras_ptr;  // checkpoint carried to X
     logic bp_taken;                   // fetched branch/jalr predicted taken
     logic [AWIDTH-1:0] bp_target;     // its predicted target
     logic [AWIDTH-1:0] f_pred_npc;    // next PC predicted for the fetched instruction
@@ -162,6 +169,9 @@ module rv_core
     // ======================================================================
     // Feature ladder. Every stage is a strict superset of the one below it,
     // so CORE_STAGE = N reproduces the build that was measured for stage N.
+    //   0 bare pipeline   3 + early resolution   5 + jalr in decode
+    //   1 + pre-decoder   4 + load-use fwd       6 + return-address stack
+    //   2 + BHT/BTB
     // Each feature is a named generate block, so the disabled configuration
     // produces no logic at all and the hierarchy shows what is active.
     // ======================================================================
@@ -170,6 +180,10 @@ module rv_core
     localparam bit F_EARLY_RES = (CORE_STAGE >= 3);  // g_early_res
     localparam bit F_LOAD_FWD  = (CORE_STAGE >= 4);  // g_load_fwd
     localparam bit F_JALR_D    = (CORE_STAGE >= 5);  // part of g_early_res
+    localparam bit F_RAS       = (CORE_STAGE >= 6);  // g_ras
+
+    localparam int RAS_DEPTH    = 8;
+    localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
 
     localparam bit BTB_ENABLE = 1'b1;   // probe mask: 0 disables target prediction for jalr
     wire btb_hit_raw;
@@ -187,8 +201,10 @@ module rv_core
     // else if (it's a jalr)   guess_jump = BTB has this pc;     guess_addr = BTB's stored address
     // else if (it's a jal)    guess_jump = always;              guess_addr = pc + imm  (from predecoder)
     // else                    guess_jump = no
-    assign bp_taken = (pre_cfi == CFI_BRANCH && bht_taken) || (pre_cfi == CFI_JALR && btb_hit);
-    assign bp_target = (pre_cfi == CFI_BRANCH) ? pre_target : btb_target;
+    assign bp_taken = (pre_cfi == CFI_BRANCH && bht_taken) || use_ras || use_btb;
+    assign bp_target = (pre_cfi == CFI_BRANCH) ? pre_target :
+                       use_ras                 ? ras_target :
+                                                 btb_target;
 
     // Fusion: the branch of a pair is at pc+4 and is never fetched as its own
     // instruction, so it can only be predicted by looking it up explicitly. One
@@ -311,11 +327,65 @@ module rv_core
     endgenerate
 
 
+    // ---------- RAS (stage 6) ---------- //
+    // Speculative push/pop in fetch, restored from a pointer checkpoint on a
+    // redirect. The restore has to cover BOTH redirect paths: on this core a
+    // conditional branch resolves in decode (flush_d), so hooking only
+    // `mispredict` would leave wrong-path pushes in the stack after every
+    // decode-stage mispredict.
+    generate
+      if (F_RAS) begin : g_ras
+        assign ras_push = pre_en_call && is_insn_en && pc_en;
+        assign ras_pop  = pre_en_ret  && is_insn_en && pc_en && !ras_empty;
+        assign use_ras  = pre_en_ret && !ras_empty;
+        assign use_btb  = (pre_cfi == CFI_JALR) && !use_ras && btb_hit;
+
+        // Pointer after this instruction's own push or pop: that is the value a
+        // redirect to this instruction must restore, because the instruction
+        // itself is not re-executed.
+        always_comb begin
+            f_ras_ptr = ras_ptr;
+            if (ras_pop && !ras_push)
+                f_ras_ptr = ras_ptr - 1'b1;
+            else if (ras_push && !ras_pop && (ras_ptr != RAS_DEPTH[RAS_PTR_BITS-1:0]))
+                f_ras_ptr = ras_ptr + 1'b1;
+        end
+
+        ras #(
+            .AWIDTH(32),
+            .DWIDTH(32),
+            .DEPTH(RAS_DEPTH),
+            .PTR_BITS(RAS_PTR_BITS)
+        ) ras1 (
+          .clk(clk),
+          .rst(reset),
+          .push_en_i(ras_push),
+          .push_a_i(pre_ra),
+          .pop_en_i(ras_pop),
+          .rstr_en_i(mispredict | flush_d),
+          .rstr_ptr_i(flush_d ? fd_ras_ptr : dx_ras_ptr),
+          .target_o(ras_target),
+          .em_flag_o(ras_empty),
+          .ptr_o(ras_ptr)
+        );
+      end else begin : g_ras_off
+        assign ras_push   = 1'b0;
+        assign ras_pop    = 1'b0;
+        assign use_ras    = 1'b0;
+        assign use_btb    = (pre_cfi == CFI_JALR) && btb_hit;
+        assign f_ras_ptr  = '0;
+        assign ras_target = '0;
+        assign ras_empty  = 1'b1;
+        assign ras_ptr    = '0;
+      end
+    endgenerate
+
     // ---------- F/D ---------- //
     // F/D instantiation
     fd_reg #(
         .AWIDTH(32),
-        .DWIDTH(32)
+        .DWIDTH(32),
+        .RAS_PTR_BITS(RAS_PTR_BITS)
     ) fd_reg1 (
       .clk(clk),
       .rst(reset),
@@ -324,9 +394,11 @@ module rv_core
       .flush_i(flush | flush_d),
       .stall_i(stall),
       .pred_npc_i(f_pred_npc),
+      .ras_ptr_i(f_ras_ptr),
       .pc_o(fd_pc),
       .insn_o(fd_insn),
-      .pred_npc_o(fd_pred_npc)
+      .pred_npc_o(fd_pred_npc),
+      .ras_ptr_o(fd_ras_ptr)
     );
 
     // ---------- DECODE STAGE ---------- //
@@ -462,7 +534,8 @@ module rv_core
 
     dx_reg #(
         .AWIDTH(32),
-        .DWIDTH(32)
+        .DWIDTH(32),
+        .RAS_PTR_BITS(RAS_PTR_BITS)
     ) dx_reg1 (
       .clk(clk),
       .rst(reset),
@@ -488,6 +561,7 @@ module rv_core
       .memwren_i(c_memwren),
       .wbsel_i(c_wbsel),
       .pred_npc_i(fd_pred_npc),
+      .ras_ptr_i(fd_ras_ptr),
       .resolved_i(d_jalr_resolved),
       .pc_o(dx_pc),
       .imm_o(dx_imm),
@@ -501,6 +575,7 @@ module rv_core
       .rs2_o(dx_rs2),
       .ctrl_reg_o(`D_X),
       .pred_npc_o(dx_pred_npc),
+      .ras_ptr_o(dx_ras_ptr),
       .resolved_o(dx_resolved)
     );
 

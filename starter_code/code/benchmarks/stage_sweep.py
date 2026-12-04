@@ -6,7 +6,8 @@ point in its history:
 
     0 bare pipeline          3 + early resolution
     1 + pre-decoder          4 + load-use forwarding
-    2 + BHT/BTB              5 + jalr in decode (shipped)
+    2 + BHT/BTB              5 + jalr in decode
+                             6 + return-address stack
 
 This runs each stage against two suites -- our kernels and the instructor's
 graded programs -- and reports, per stage and per suite:
@@ -107,7 +108,7 @@ def geomean(values):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5])
+    ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 6])
     ap.add_argument("--suite", choices=["both", "kernels", "instructor"], default="both")
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")

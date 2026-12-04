@@ -52,7 +52,9 @@ module pipeline_blocks_tb;
     fd_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) fd (
         .clk(clk), .rst(p_rst), .flush_i(flush), .stall_i(stall),
         .pc_i(fd_in[63:32]),  .insn_i(fd_in[31:0]),
-        .pc_o(fd_out[63:32]), .insn_o(fd_out[31:0]));
+        .pred_npc_i('0), .ras_ptr_i('0),
+        .pc_o(fd_out[63:32]), .insn_o(fd_out[31:0]),
+        .pred_npc_o(), .ras_ptr_o());
 
     dx_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) dx (
         .clk(clk), .rst(p_rst), .flush_i(flush), .stall_i(stall),
@@ -63,10 +65,12 @@ module pipeline_blocks_tb;
         .pcsel_i(ctrl[`PCSEL]),    .immsel_i(ctrl[`IMMSEL]),  .regwren_i(ctrl[`REGWREN]),
         .rs1sel_i(ctrl[`RS1SEL]),  .rs2sel_i(ctrl[`RS2SEL]),  .memren_i(ctrl[`MEMREN]),
         .memwren_i(ctrl[`MEMWREN]),.wbsel_i(ctrl[`WBSEL]),    .alusel_i(ctrl[`ALUSEL]),
+        .pred_npc_i('0), .ras_ptr_i('0),
         .pc_o(dx_out[172:141]),    .imm_o(dx_out[140:109]),   .rs1data_o(dx_out[108:77]),
         .rs2data_o(dx_out[76:45]), .opcode_o(dx_out[44:38]),  .funct3_o(dx_out[37:35]),
         .funct7_o(dx_out[34:28]),  .rd_o(dx_out[27:23]),      .rs1_o(dx_out[22:18]),
-        .rs2_o(dx_out[17:13]),     .ctrl_reg_o(dx_out[12:0]));
+        .rs2_o(dx_out[17:13]),     .ctrl_reg_o(dx_out[12:0]),
+        .pred_npc_o(), .ras_ptr_o());
 
     xm_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) xm (
         .clk(clk), .rst(p_rst),

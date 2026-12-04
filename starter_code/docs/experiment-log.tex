@@ -1,0 +1,590 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{enumitem}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\title{Experiment Log\\\large Control-flow work on an RV32I core, in the order it happened}
+\author{CTRL-ALT-ELITE}
+\date{November 2026}
+\begin{document}
+\maketitle
+
+\section*{How to read this}
+
+This is the working record, not the report. It is chronological, it keeps the wrong turns, and
+it is written so that someone who wants to know what happened can read it straight through.
+
+Each experiment has the same four parts: \textbf{the question} we wrote down before touching any
+RTL, \textbf{what was built}, \textbf{what happened} when it was measured, and \textbf{what we
+decided}. The rule behind all of it is the one stated at the start: every number here comes from
+a full suite run on a named build, and a row that was not measured does not appear.
+
+The short version, if you only read one table:
+
+\begin{center}
+\small
+\begin{tabular}{llrr}
+\toprule
+exp. & change & local & graded \\
+\midrule
+1 & pre-decoder in fetch & $-4$ to $-8$ cycles & in every build \\
+2--3 & BHT + BTB & $-6$ on \texttt{jalr} & $-12.2\%$ \\
+4 & fusion, two variants & $-21.7\%$, $-22.7\%$ & $+0.4\%$, $+0.5\%$ \textbf{rejected} \\
+5 & early branch resolution & $-3.8\%$ & $-2.1\%$ \\
+5b & load-use, \texttt{jalr} in decode & $-1.0\%$ & $-6.2\%$ \\
+6 & dead logic, same cycles & $0\%$ & $-1.7\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Total on the graded programs: 1.950\,s to 1.546\,s, $-20.7\%$, all eleven correct.
+
+\section{The starting point, and the rule}
+
+\textbf{Baseline, frozen 2026-11-01 19:30:} \texttt{main} at \texttt{2ee9897}, clean tree,
+\texttt{make sim-all -C verif/}. \textbf{53 of 53 tests pass.} No known failures, and the list
+of known failures may never grow.
+
+That makes the regression rule strict: no test may fail, and no cycle count may move unless the
+hypothesis for that experiment named the movement in advance. The point of writing the
+hypothesis first is so that an improvement cannot later be mistaken for a bug, and a bug cannot
+be excused as an improvement.
+
+\subsection{The metric convention}
+
+One decision taken before the first experiment and used everywhere after it:
+
+\begin{itemize}[leftmargin=1.2em]
+\item \texttt{cpi = cycles / instructions retired}. CPI is a \emph{ratio}, so it is only
+  comparable between builds with the same instruction count.
+\item \textbf{CPI alone is not a result.} Every row reports cycles and instructions, so a change
+  in the denominator can never be read as a change in speed.
+\item Any experiment that changes the instruction count must report \textbf{cycles and IPC}.
+  Fusion is the case: it removes instructions, so CPI moves the ``wrong'' way while the core
+  gets faster. Using CPI as the pass/fail criterion would have rejected the fastest build.
+\end{itemize}
+
+That last rule saved us later, in Experiment 4.
+
+\section{Experiment 1: a pre-decoder in fetch}
+
+\subsection{The question}
+
+Every jump waited for execute. But the instruction memory is combinational, so fetch sees the
+instruction word in the same cycle the PC drives it. Can a \texttt{jal} be recognised and its
+target computed in that cycle, removing the redirect entirely?
+
+The hypothesis, written on 2026-11-01: every test containing a \texttt{jal} must show fewer
+cycles and fewer flushes; every test with no \texttt{jal} must be bit-identical in cycles,
+stalls, flushes and CPI.
+
+\subsection{What was built}
+
+\texttt{pre\_decode.sv}, purely combinational, nine ports, six behavioural rules. The rules that
+matter: on a \texttt{jal} it produces the target and asserts a redirect; on a conditional branch
+it produces the target but does \emph{not} redirect, because the direction is not known in
+fetch; on a \texttt{jalr} it produces nothing usable, because that target needs a register value.
+
+The wiring contract was fixed before the build so that CPI stayed comparable across variants:
+redirects from execute keep priority in the fetch-PC mux, the pre-decoded target is second, and
+the fetch enable is the complement of the flush.
+
+\subsection{What happened}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+test & baseline cycles & with pre-decoder & change \\
+\midrule
+\texttt{rv32ui-p-jal}   & 27 & 23 & $-4$ \\
+\texttt{rv32ui-p-auipc} & 30 & 26 & $-4$ \\
+\texttt{test1}          & 53 & 47 & $-6$ \\
+\texttt{test2}          & 64 & 56 & $-8$ \\
+\texttt{rv32ui-p-jalr}  & 98 & 98 & $0$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All other 48 tests identical, 53/53 pass. The \texttt{jalr} row is the useful one: it was
+predicted to be exactly zero, and it was.
+
+\textbf{A caveat that changed how we read every later result.} The flush counter increments once
+per cycle the flush is high, but a redirect actually costs two cycles --- the cycle that is
+flushed and the hole left behind it. \texttt{test2} drops 8 cycles while only 4 flush cycles
+disappear. Read the cycles, not the counter.
+
+\textbf{A reproduction caveat, recorded at the time.} The numbers came from a working tree in
+which \texttt{code/execute.sv} had been deleted; commit \texttt{4041be4} still contains both
+\texttt{alu.sv} and \texttt{execute.sv}, two files declaring \texttt{module alu}, so that commit
+does not build. The fix was committed and the run repeated: 53/53, identical numbers.
+
+\subsection{What we decided}
+
+The design was adopted. The three alternative implementations (a two-level PLA, a constant LUT,
+a one-hot plane) were never built, because the experiment had already answered the question that
+mattered --- \emph{can this be done in fetch} --- and the style variants only asked which of four
+equivalent encodings the synthesiser prefers.
+
+\section{Experiment 2: predicting branches}
+
+\subsection{The question}
+
+With jumps free, conditional branches were the remaining redirects. A two-bit counter per branch
+predicts direction; a table of targets predicts \texttt{jalr}. Prediction removes the redirect
+for correctly predicted taken branches.
+
+\subsection{What was built}
+
+A BHT of 2-bit saturating counters indexed by \texttt{pc[7:2]}, 64 entries, \emph{untagged},
+trained in execute and read in fetch. A tagged BTB holding \texttt{valid}, \texttt{tag} and
+\texttt{target}, written only on a \texttt{jalr} redirect --- branch targets already come from the
+pre-decoder. The prediction rides down the pipe as \texttt{fd\_pred\_npc} and is checked in
+execute against the real next PC.
+
+\subsection{What happened}
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+test & before & after & reading \\
+\midrule
+\texttt{rv32ui-p-jalr} & 98 & \textbf{92} & BTB works: $-6$ cycles, $-3$ flushes \\
+\texttt{rv32ui-p-beq}  & 311 & 317 & $+6$ cycles, $+3$ flushes \\
+\texttt{rv32ui-p-bne}  & 315 & 319 & $+4$, $+2$ \\
+\texttt{rv32ui-p-blt}  & 311 & 317 & $+6$, $+3$ \\
+\texttt{rv32ui-p-bge}  & 347 & 357 & $+10$, $+5$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The BTB is a clean win. The BHT made every conditional-branch test \emph{slower}, and the
+arithmetic is exact: three extra flushes cost six cycles, five cost ten. These were genuine extra
+redirects, not counter artefacts.
+
+No test anywhere improved, which is the diagnostic fact: the table never produced a correct taken
+prediction that saved a cycle. Cold counters start at strong-not-taken, so a cold entry cannot
+predict taken at all. The false taken predictions had to come from entries trained by other
+branches.
+
+\subsection{What we decided}
+
+BTB adoptable. BHT not mergeable in that form. Chasing the false taken predictions became
+Experiment 3.
+
+\section{Experiment 3: why the table was hurting}
+
+\subsection{The false start}
+
+The hypothesis was aliasing: 64 untagged entries indexed by \texttt{pc[7:2]} means one entry per
+256 bytes of code, so nearby branches share a counter.
+
+The first attempt changed the default \texttt{parameter INDEX\_BITS = 10} inside \texttt{bht.sv}.
+The instantiation in \texttt{rv\_core.sv} overrode it with \texttt{.INDEX\_BITS(6)}, so the
+design did not change at all --- and the two runs came out \textbf{byte-identical}, md5
+\texttt{6be9e71c} for both. The experiment only started once the override itself was changed.
+
+That is worth stating plainly: a change that does nothing produces two identical runs, and if
+nobody checks the hash, it looks like a result.
+
+\subsection{The answer was aliasing}
+
+With 1024 entries, all six branch tests returned to their exact pre-predictor numbers, and
+\texttt{jalr} kept its improvement. So the entire regression was index collisions --- not
+direction logic, not training.
+
+\subsection{But tags did not fix it}
+
+The obvious fix was to tag the entries. It didn't work, and the bisection is the most useful
+table in this log:
+
+\begin{center}
+\begin{tabular}{lrrl}
+\toprule
+change & cycles & flushes & finding \\
+\midrule
+tagged, no valid bit & 317 & 30 & all 3 predictions wrong \\
++ valid bit on read  & 317 & 30 & not an uninitialised-tag problem \\
++ full 24-bit tag    & 317 & 30 & not a partial-tag collision \\
++ write-side tag compare, seed taken & 335 & 39 & wrong seed: inventing taken \\
++ seed \textbf{cold} & \textbf{311} & \textbf{27} & exact baseline \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Root cause: the tag recorded \emph{who wrote the entry last}, not \emph{whose outcomes the counter
+contains}. Two branches share a slot; each write overwrote the tag with its own PC while the
+counter kept evolving from whatever state was there. The rightful owner would match the tag,
+read a counter polluted by somebody else, and predict taken for a not-taken branch.
+
+A tagged table therefore needs two guards: a read side that never reads another branch's entry,
+and a write side that never evolves another branch's counter. Cold seeding is the third piece ---
+a new entry starts at strong-not-taken and takes only this outcome.
+
+Cost: 64 entries $\times$ (2 counter + 8 tag + 1 valid) = 704 flip-flops.
+
+\subsection{What was still unproven}
+
+The table made \textbf{zero correct predictions} on the directed tests, because each of those
+branches executes about once. So the BHT was correct and neutral, and its benefit was unmeasured
+--- which is the direct reason the project later grew its own benchmark kernels.
+
+\subsection{What we decided}
+
+BTB adopted on a measured $-6$. BHT adopted as a correct, neutral component, explicitly
+\emph{not} credited with a gain. Then the predictor's value was measured on loop kernels: $-20.3\%$
+on \texttt{loop10}, $-14.8\%$ on \texttt{fib}, and $-12.2\%$ on the graded programs.
+
+\section{Experiment 4: fusing instructions}
+
+\subsection{The question}
+
+After prediction, the kernels still had 13.6\% overhead. The other axis is to eliminate
+instructions: if two instructions always execute back to back, one slot can do both.
+
+\subsection{The gate, before any RTL}
+
+Counting the dynamic stream, not the source lines:
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+candidate & dynamic pairs & share of cycles \\
+\midrule
+\texttt{addi} + conditional branch & 310 & 23.2\% \\
+\texttt{lw} + consumer & 12 & 0.9\% \\
+\texttt{add} + \texttt{sw} & 12 & 0.9\% \\
+\texttt{add} + \texttt{lw} & 12 & 0.9\% \\
+\texttt{lui}/\texttt{auipc} + op & 2 & 0.1\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+One candidate was two orders of magnitude ahead of the rest. Restricting it to what two
+register-file read ports can actually support (the branch tests the addi's own result) kept 287
+of the 310 pairs: 25.6\% of dynamic instructions, a 21.4\% cycle bound.
+
+Two risks were written down before measuring: the graded binaries were fixed and unavailable, so
+the transfer argument was an inference; and with the predictor enabled the loop-back mispredicts
+were already gone, so the 21.4\% was issue-slot saving only and must not be counted twice.
+
+\subsection{What was built, and what integration cost}
+
+The recogniser was about forty lines. The unit testbench came first: twelve rows, seven rejections
+and five accepts. Against a stub with all outputs tied low, five rows failed and seven passed ---
+a testbench that cannot fail is not a testbench.
+
+Three defects followed, all in the wiring:
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{The payload stopped at decode.} The D/X register had no ports for the fused flag,
+  condition or target, so three nets were implicitly declared one bit wide. That compiles. A
+  truncated target redirects to address zero and the undriven flag reads zero, which quietly
+  disables the feature and hides the other two bugs.
+\item \textbf{Execute had no fused term.} The check that compares prediction against the real next
+  PC tested ``is a branch or is a jump''. For a fused pair the opcode is the addi, its
+  destination is the BHT index, and neither test was true --- so a taken fused branch computed
+  the right target and never acted on it.
+\item \textbf{The operand index was wrong from decode onward.} A fused pair's second operand came
+  from the addi's \texttt{rs2} field, which for an I-type is part of the immediate. Forwarding,
+  the hazard check and the register read all used the wrong index. This failed exactly one test,
+  \texttt{rv32ui-p-jal}, and a commit trace found it.
+\end{enumerate}
+
+\subsection{What happened locally}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+kernel & off & on & saved \\
+\midrule
+\texttt{sweep100} & 317 & 217 & $-100$ \\
+\texttt{sweep50}  & 167 & 117 & $-50$ \\
+\texttt{nested}   & 112 & 87  & $-25$ \\
+\texttt{smul}     & 218 & 186 & $-32$ \\
+\textbf{total}    & \textbf{1339} & \textbf{1048} & $\mathbf{-291\ (-21.7\%)}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Exactly one cycle per fused pair, and the flush counts were identical test by test --- the check
+that mattered, because a badly wired prediction path would have shown up as extra flushes eating
+the gain.
+
+\subsection{What happened on the graded programs}
+
+1.719\,s against 1.713\,s without the feature. \textbf{A 0.4\% regression.}
+
+The measurement was sensitive enough to see what it was looking for: prediction removed about
+three cycles per loop iteration and showed as 12--18\% on the loop-heavy programs. Fusion removed
+one instruction per pair and should have been visible at half that. It was not visible at all.
+
+\subsection{The obvious explanation, and its refutation}
+
+The rule required the branch's \texttt{rs1} to be the addi's destination. Compiled code often
+compares the other way round:
+
+\begin{verbatim}
+    addi x5, x5, -1
+    blt  x5, x6, loop     rs1 == rd  -> v1 fuses
+    bge  x6, x5, loop     rs2 == rd  -> v1 rejects
+\end{verbatim}
+
+A second variant accepted both, carrying one extra payload bit for which side of the comparison
+the addi's result belongs on. It was a strict superset: every v1 testbench row still passed.
+It measured 1.722\,s.
+
+So between them, the two variants cover every adjacent \texttt{addi}+branch pair in which the
+branch tests the addi's result, in either operand order, and the graded total does not move.
+The operand order was not the explanation.
+
+\subsection{What we decided, and what remains uncertain}
+
+Fusion rejected. Two candidate reasons remain and the measurements do not separate them: either
+the pattern is genuinely rare in the graded binaries, or the metric blunts it because the fused
+build adds logic and the graded runtime is dominated by per-cycle simulation cost. A later
+experiment (Section 6) showed that the second mechanism is real --- identical cycles with less
+logic scored 1.7\% faster --- which makes it the more likely of the two.
+
+\section{Experiment 5: resolving branches one stage earlier}
+
+\subsection{The question}
+
+A redirect resolved in execute discards two instructions. Resolved one stage earlier, in decode,
+it discards one. The budget said this was worth about half the mispredict cost.
+
+\begin{center}
+\begin{tabular}{lrr}
+\toprule
+category & cycles & share \\
+\midrule
+useful instructions & 892 & 86.4\% \\
+mispredict flushes (2 cycles each) & 86 & 8.3\% \\
+pipeline fill & 43 & 4.2\% \\
+load-use stalls & 12 & 1.2\% \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{What was built}
+
+Scope was conditional branches only. \texttt{jal} was already free, and \texttt{jalr} had to
+keep its execute-stage resolution for a reason worth stating: a mispredicted \texttt{jalr} must
+survive to write its link register, and a decode-stage squash would destroy it.
+
+The detector is one comparison in decode:
+
+\begin{verbatim}
+    d\_npc        = d\_brtaken ? d\_pc + d\_imm : d\_pc + 4
+    mispredict\_d = (d\_opcode == B\_TYPE) && !hazard && (fd\_pred\_npc != d\_npc)
+\end{verbatim}
+
+Two parts are not obvious. The operands may still be in flight, so decode forwards from execute
+and memory. And the flush signal cannot be reused: the existing one clears both pipeline
+registers, which is correct when detection happens in execute because everything above the branch
+is younger. Detected in decode, the instruction in execute is \emph{older} and must survive, so
+the new signal clears only the fetch/decode register.
+
+\subsection{What happened, including three bugs}
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{A load in memory.} The forwarding value for the memory stage had no memory-data
+  case, which is exactly why the existing forwarding masked loads out. Resolving in decode has
+  no such option, so the data is taken directly from the memory output. Seven of the eight
+  failing tests were this.
+\item \textbf{\texttt{lui}, \texttt{auipc} and \texttt{jal} in execute.} Those instructions write
+  the immediate or PC+4, not the ALU result, selected only at writeback. A branch comparing
+  against a \texttt{lui} read zero, which broke \texttt{rv32ui-p-bgeu}: it compares
+  \texttt{0x7fffffff} with a \texttt{lui}-built \texttt{0x80000000}.
+\item \textbf{Both mechanisms alive.} Leaving the branch opcode in the execute-stage check makes
+  the execute redirect win over the decode redirect. All 67 tests then pass, and exactly zero
+  cycles are saved. This one was introduced during bisection and cost an hour.
+\end{enumerate}
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+kernel & baseline & early resolution & saved \\
+\midrule
+\texttt{sweep100} & 317 & 314 & $-3$ \\
+\texttt{nested}   & 112 & 102 & $-10$ \\
+\texttt{if-in-loop} & 56 & 50 & $-6$ \\
+\texttt{smul}     & 218 & 213 & $-5$ \\
+\textbf{total}    & \textbf{1339} & \textbf{1288} & $\mathbf{-51\ (-3.8\%)}$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+One cycle per mispredict, exactly: \texttt{nested} saves ten for its ten, the loop kernels three
+each. On the graded programs, 1.677\,s against 1.713\,s, $-2.1\%$, with eight programs faster and
+none slower.
+
+\subsection{Two more items from the same budget}
+
+The stall line was small but suspicious, and its cause was the same omission as bug 1: the
+M$\rightarrow$X forwarding refused loads because the forwarded value had no memory-data case.
+Supplying the memory output directly removes the stall entirely. The hazard now fires only where
+the operand must be consumed in decode --- a branch or a \texttt{jalr} comparison.
+
+\texttt{jalr} also moved into decode. Its target is \texttt{rs1} plus the immediate, both
+available there, and because the flush clears only the fetch/decode register the \texttt{jalr}
+continues into execute and still writes its link. A resolved bit rides along so the later check
+does not redirect it a second time and cancel the gain.
+
+\begin{center}
+\begin{tabular}{lrrr}
+\toprule
+kernel & v1 & + load-use & + \texttt{jalr} \\
+\midrule
+\texttt{array-idx} & 88 & 80 & 80 \\
+\texttt{sum-array} & 48 & 44 & 44 \\
+\texttt{callret}   & 34 & 34 & 33 \\
+\textbf{total}     & \textbf{1288} & 1276 & \textbf{1275} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+On the graded programs this build measured 1.573\,s: $-6.2\%$ against the previous submission,
+$-19.3\%$ against the October baseline.
+
+\subsection{The transfer lesson}
+
+The expensive half of that change --- removing the load-use stall --- was worth 1.0\% locally and
+\textbf{6.2\% on the graded programs}. Same mechanism, one cycle per load-use pair, so the
+difference is the workload: the kernels are arithmetic loops with a handful of loads, while
+bubble sort and sum array load array elements in their inner loops, and those two moved 15.2\%
+and 13.5\%.
+
+Against fusion, which the local suite overstated by fifty times, this feature was
+\emph{understated} by a factor of 1.3. A hand-written benchmark suite can be wrong in both
+directions, and only the graded programs say which.
+
+\section{Three later investigations}
+
+\subsection{The metric has two terms}
+
+One anomaly survived everything else: fusion removed 21.7\% of the local cycles and changed the
+graded total by nothing. If the graded runtime is a simulation, it is proportional to cycles
+\emph{and} to the cost of evaluating a cycle, and the second term grows with the logic in the
+model. Fusion added a recogniser, a payload on two registers and a second memory read.
+
+The test is a build with identical cycles and less logic. The fusion path was deleted outright
+(the module stays in the tree, uninstantiated, for its testbench): same 1275 cycles, 67 tests
+passing, and the graded total went 1.573 $\rightarrow$ \textbf{1.546\,s}, $-1.7\%$.
+
+That also explains the ledger: prediction's cycle win dominated the tables it added; fusion's
+cycle win was cancelled exactly by the logic it added; the load-use fix added one multiplexer and
+won; deleting dead logic won with no cycle change at all.
+
+\subsection{Removing the fusion path properly}
+
+The first attempt only removed the second memory port and tied the detector's input to a
+constant. The module stayed instantiated, and the fused comparator, the payload ports and the
+\texttt{dx\_fused} terms all remained --- dead logic that still had to be simulated every cycle.
+Removing it properly meant editing both pipeline registers, the fetch stride input, the execute
+next-PC expression and the branch-table training path. Verified afterwards: 69/69, all fourteen
+kernels at identical cycle counts, both unit testbenches still passing.
+
+\subsection{The memory model's per-cycle checks}
+
+The instruction read ran an \texttt{\$isunknown} test and a range comparison on every fetch; the
+data read ran another \texttt{\$isunknown}. Two attempts:
+
+\begin{enumerate}[leftmargin=1.4em]
+\item \textbf{Remove the range comparison as well.} This broke \texttt{test1} and \texttt{test2},
+  which complete and then report failure. The check is load-bearing, not decorative, and it
+  stayed.
+\item \textbf{Remove only the \texttt{\$isunknown} tests.} 69/69, cycles identical. Local model
+  cost fell about 1\% on six runs each, with overlapping ranges --- unmeasurable here. On the
+  graded programs it moved the total by 4\,ms with two programs faster and two slower, which is
+  noise. Verilator had already folded those tests away, as it does for any two-state signal.
+\end{enumerate}
+
+\section{The bug ledger}
+
+Every defect found in this work, with what it looked like from outside:
+
+\begin{center}
+\small
+\begin{tabular}{llp{6.2cm}}
+\toprule
+bug & symptom & cause \\
+\midrule
+implicit nets & silently disabled feature & three payload nets declared implicitly, one bit wide \\
+missing execute term & fused branch never redirected & next-PC check tested opcode, not the fused flag \\
+wrong operand index & one directed test failed & fused pair carried the addi's \texttt{rs2} field \\
+\emph{alu} declared twice & a commit did not build & \texttt{alu.sv} and \texttt{execute.sv} both declared \texttt{module alu} \\
+parameter override & two byte-identical runs & changed the default, not the instantiation \\
+tag without write guard & predictor made things slower & tag recorded the last writer, not the counter's owner \\
+wrong seed & predictor worse still & new entries seeded taken, inventing predictions \\
+load in memory & 7 of 8 tests failed & forwarded the address, not the data \\
+\texttt{lui} path & one test failed & forwarded the ALU result, not the writeback value \\
+both redirects alive & correct, zero gain & branch opcode left in the execute check \\
+\texttt{ecall} drain & correct design reported failure & fail label executed during the drain window \\
+zero-row testbench & false green & row count sampled before the table was filled \\
+stale build directory & false green on verification & copied testbench reused the shipped binaries \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Two of these are worth a sentence beyond the table. The \emph{ecall drain} bug and the
+\emph{zero-row testbench} are both cases of a check passing when nothing was checked; the stale
+build directory is the same failure in a different costume, since verifying a zip by extracting
+it and running the suite silently tested the binary that came with it. All three were caught, and
+all three would have produced a confident, wrong answer.
+
+\section{What the numbers can and cannot tell you}
+
+\textbf{Cycles are the primary measurement.} Simulation is deterministic: same RTL, same image,
+same count, always. A difference between builds is attributable with no averaging.
+
+\textbf{CPI is a ratio and moves for accounting reasons.} Removing instructions raises it.
+Removing cycles lowers it. Neither direction alone means faster or slower, which is why fusion
+reports cycles and \textbf{IPC} instead.
+
+\textbf{The graded number is a simulation time.} It combines cycles with the cost of evaluating a
+cycle, so it rewards a smaller model as well as a faster one. Both terms were measured
+separately: 6.2\% for a cycle win with no logic added, 1.7\% for a logic win with no cycles
+changed.
+
+\textbf{The graded resolution is one millisecond.} On an 11\,ms program that is 8\%. Repeated
+runs of an unchanged build differ by 1--3\,ms. Anything below about 1\% is not measurable, and
+the last experiment came in at 0.3\% --- noise, recorded as noise.
+
+\section{Where this ended}
+
+Shipped configuration: pre-decoder, BHT with tags and cold seeding, BTB, early branch resolution,
+load-use forwarding, and \texttt{jalr} resolution in decode. Fusion is not in the design.
+
+\begin{center}
+\begin{tabular}{lrl}
+\toprule
+graded program & October & final \\
+\midrule
+Perf        & 0.587 & 0.452 \\
+Fibonacci   & 0.586 & 0.458 \\
+Bubble sort & 0.248 & 0.195 \\
+Check vowel & 0.183 & 0.170 \\
+Factorial   & 0.147 & 0.112 \\
+GCD         & 0.084 & 0.063 \\
+Sum array   & 0.057 & 0.045 \\
+Swap        & 0.016 & 0.014 \\
+Swap shift  & 0.017 & 0.015 \\
+Simple if   & 0.013 & 0.011 \\
+Simple add  & 0.012 & 0.011 \\
+\midrule
+\textbf{total} & \textbf{1.950} & \textbf{1.546} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+All eleven correct. $-20.7\%$, from a feature set that rejected two of the five ideas it tested,
+and rejected them on evidence rather than on intuition.
+
+What is not measured: area and critical path. Synthesis requires the department machines; the
+script is ready and the instruction memory is blackboxed so that the measurement describes the
+pipeline rather than the array. Until that run exists, every time figure in this log is a cycle
+count, and any claim about clock frequency would be a guess.
+
+\end{document}
