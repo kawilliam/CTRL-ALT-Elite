@@ -256,6 +256,7 @@ module rv_core
         .rst(reset),
         .next_pc_i(f_pc),
         .pc_en_i(pc_en),
+      .stride8_i(1'b0),          // fusion drives this when F_MACRO_OP is selected
         .jump_branch_i(jump_branch),
         .pc_o(pc)
     );
@@ -410,10 +411,20 @@ module rv_core
       .stall_i(stall),
       .pred_npc_i(f_pred_npc),
       .ras_ptr_i(f_ras_ptr),
+      .fused_i(1'b0),
+      .br_rs2_i(5'd0),
+      .br_funct3_i(3'd0),
+      .br_target_i('0),
+      .t_first_i(1'b0),
       .pc_o(fd_pc),
       .insn_o(fd_insn),
       .pred_npc_o(fd_pred_npc),
-      .ras_ptr_o(fd_ras_ptr)
+      .ras_ptr_o(fd_ras_ptr),
+      .fused_o(),
+      .br_rs2_o(),
+      .br_funct3_o(),
+      .br_target_o(),
+      .t_first_o()
     );
 
     // ---------- DECODE STAGE ---------- //
@@ -577,6 +588,10 @@ module rv_core
       .wbsel_i(c_wbsel),
       .pred_npc_i(fd_pred_npc),
       .ras_ptr_i(fd_ras_ptr),
+      .fused_i(1'b0),
+      .br_funct3_i(3'd0),
+      .br_target_i('0),
+      .t_first_i(1'b0),
       .resolved_i(d_jalr_resolved),
       .pc_o(dx_pc),
       .imm_o(dx_imm),
@@ -591,6 +606,10 @@ module rv_core
       .ctrl_reg_o(`D_X),
       .pred_npc_o(dx_pred_npc),
       .ras_ptr_o(dx_ras_ptr),
+      .fused_o(),
+      .br_funct3_o(),
+      .br_target_o(),
+      .t_first_o(),
       .resolved_o(dx_resolved)
     );
 
