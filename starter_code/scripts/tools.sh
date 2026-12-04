@@ -1,12 +1,9 @@
 #!/bin/bash
-# What the measurement scripts need: report what is installed, or install what
-# is missing.
+# Report what the flow needs, or install what is missing.
 #
-#   scripts/tools.sh            report (what each missing tool disables)
-#   scripts/tools.sh --install  install anything missing
-#
-# Nothing here uses sudo: anything that needs admin rights is reported with the
-# command to run instead.
+#   scripts/tools.sh            report
+#   scripts/tools.sh --install  install missing tools (never uses sudo)
+
 set -u
 
 install=0

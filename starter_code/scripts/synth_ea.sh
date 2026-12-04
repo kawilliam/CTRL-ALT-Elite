@@ -1,14 +1,12 @@
 #!/bin/bash
-# fmax_sweep.sh -- map rv_core once, then find the clock period where slack hits zero.
+# Map rv_core once, then sweep the clock period until slack reaches zero.
 #
-# Run from starter_code/. Requires the EA-machine toolchain: yosys + the slang
-# plugin (plugin -i slang) and OpenSTA (sta). Neither is available on the
-# development laptop, which is why this script exists rather than a measured
-# number in the report.
+# Needs the EA-machine toolchain: yosys with the slang plugin, and OpenSTA.
+# Run from starter_code/.
 #
-# For the fusion A/B, run this script twice -- once with FUSE_ENABLE = 1'b0 and
-# once with 1'b1 in code/rv_core.sv -- and compare the two fmax figures. The
-# feature pays in time only while f_max(on) / f_max(off) > 1048/1339 = 0.782.
+#   STAGE=<n>          core configuration (default 6)
+#   PERIODS="10 8 6"   sweep points in ns
+
 
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"

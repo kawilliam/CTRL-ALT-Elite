@@ -1,3 +1,5 @@
+/* Fusion, worst case: written so no addi sits next to a branch. Whether one ends up
+ * there is the compiler's decision -- see the README. */
 #include "feature_test.h"
 static volatile int seed = 1;   /* a load per iteration, so -O2 keeps the loop */
 static volatile int result;

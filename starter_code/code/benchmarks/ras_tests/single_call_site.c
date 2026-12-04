@@ -1,5 +1,5 @@
-/* RAS, modest case: twenty calls from one site. The BTB predicts that return
- * already, so the stack adds little. */
+/* RAS: 20 calls from one site. The BTB already predicts that return, so this is the
+ * case the stack cannot improve. */
 #include "feature_test.h"
 static volatile int bias = 5;   /* keeps the callee out of the constant folder */
 __attribute__((noinline)) static int sub(void) { return bias; }

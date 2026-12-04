@@ -1,3 +1,4 @@
+/* Fusion: two counted loops back to back, so the pair appears twice per pass. */
 #include "feature_test.h"
 static volatile int seed = 1;   /* a load per iteration, so -O2 keeps the loop */
 static volatile int result;

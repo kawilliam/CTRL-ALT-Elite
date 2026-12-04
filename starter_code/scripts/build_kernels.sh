@@ -1,15 +1,14 @@
 #!/bin/bash
-# Build every benchmark into a memory image .x with the real RISC-V toolchain:
-#   *.txt  assembled with riscv64-elf-as
-#   *.c    compiled with riscv64-elf-gcc -O2, freestanding, entry = main
+# Build benchmark images (.x) with the RISC-V toolchain.
 #
-#   ./scripts/build_kernels.sh [file.txt ...]
+#   *.txt  riscv64-elf-as
+#   *.c    riscv64-elf-gcc -O2, freestanding, entry at BASE_ADDR (link.ld)
 #
-# The image format is one 32-bit word per line, little-endian, which is what
-# main_memory.sv reads with $readmemh. The link address is BASE_ADDR, so word 0
-# is the first instruction.
+# Image format: one 32-bit word per line, little-endian, read by main_memory.sv.
 #
-# Needs riscv64-elf-as/ld/objcopy:  brew install riscv64-elf-gcc
+#   scripts/build_kernels.sh [file ...]      default: our three test folders
+#   needs: brew install riscv64-elf-gcc
+
 set -e
 SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
 DIR="$(cd "$SCRIPTS/../code/benchmarks" && pwd)"

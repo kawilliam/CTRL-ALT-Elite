@@ -1,33 +1,12 @@
 #!/usr/bin/env python3
-"""Build every stage of the core and measure the same suites on each.
+"""Measure every CORE_STAGE on the same suite.
 
-The core has a CORE_STAGE parameter (code/rv_core.sv) that rebuilds it at any
-point in its history:
+    0 bare pipeline        3 + early resolution      6 + return-address stack
+    1 + pre-decoder        4 + load-use forwarding
+    2 + BHT/BTB            5 + jalr in decode
 
-    0 bare pipeline          3 + early resolution
-    1 + pre-decoder          4 + load-use forwarding
-    2 + BHT/BTB              5 + jalr in decode
-                             6 + return-address stack
-
-This runs each stage against two suites -- our kernels and the instructor's
-graded programs -- and reports, per stage and per suite:
-
-  total cycles              the raw sum (one long program dominates it)
-  geomean speedup           nth root of the product of per-program ratios
-                            versus the first stage measured; each program
-                            weighs the same, so it describes a typical program
-  overhead                  cycles - instructions, and its share
-  correctness               pass count, and any test that produced no result
-
-It also warns when a stage costs more cycles than the one below it, which
-means either a wrong measurement or a regression: each stage is meant to be a
-strict superset of the previous one.
-
-Usage:
-    python3 scripts/stage_sweep.py                  # all stages, both suites
-    python3 scripts/stage_sweep.py --stages 4 5
-    python3 scripts/stage_sweep.py --suite instructor --csv stages.csv
-    python3 scripts/stage_sweep.py --keep-going     # don't stop on a dead test
+  python3 scripts/stage_sweep.py [--stages 4 5 6] [--suite all|grader|branch|ras|macroop]
+                                 [--synth] [--keep-going] [--csv PATH]
 """
 
 import argparse

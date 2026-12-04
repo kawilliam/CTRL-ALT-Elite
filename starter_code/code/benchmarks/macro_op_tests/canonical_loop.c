@@ -1,3 +1,4 @@
+/* Fusion, v1 shape: counter decremented by addi, loop branch tests that register. */
 #include "feature_test.h"
 static volatile int seed = 1;   /* a load per iteration, so -O2 keeps the loop */
 static volatile int result;

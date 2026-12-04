@@ -1,23 +1,11 @@
 #!/usr/bin/env python3
-"""All of the project's statistics, from one place.
+"""All of the project's statistics, from one entry point.
 
-Every number this project reports comes out of one of three measurements. This
-is the single entry point that runs them, so nobody has to remember which
-script does what.
+  python3 scripts/stats.py static|cycles|stages|all [--synth] [--stages "4 5 6"] [--csv PATH]
 
-  python3 scripts/stats.py static          what is in the compiled binaries
-  python3 scripts/stats.py cycles          cycles, CPI, overhead per folder
-  python3 scripts/stats.py stages          the feature ladder, cycles + area + fmax
-  python3 scripts/stats.py all             all three, in that order
-
-Options:
-  --synth        re-run synthesis per stage (slow) instead of reusing fmax.csv
-  --stages LIST  which stages the ladder covers (default 0..6)
-  --csv PATH     write the per-test rows (cycles, stages)
-
-The three measurements are separate programs on purpose: one reads compiled
-binaries, one reads the saved simulation results, one runs simulations. This
-wrapper only decides what to run and in what order.
+static reads compiled binaries, cycles reads verif/_results.txt, stages runs the
+ladder. Each is a separate program; this wrapper decides what to run and in what
+order.
 """
 
 import argparse

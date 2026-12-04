@@ -1,3 +1,4 @@
+/* Fusion, v2 shape: the counter is the branch's second operand. */
 #include "feature_test.h"
 static volatile int seed = 1;   /* a load per iteration, so -O2 keeps the loop */
 static volatile int result;

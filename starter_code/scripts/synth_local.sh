@@ -1,26 +1,18 @@
 #!/bin/bash
-# local_synth.sh [stage] -- sky130 area AND timing on a laptop, without librelane.
+# Stage area and timing on a laptop, without librelane.
 #
-# Area comes from yosys; timing comes from OpenSTA in a container, because the
-# `sta` command inside yosys 0.71 is a stub. Both are recorded in
-# synthesis/fmax.csv, which scripts/stage_sweep.py reads, so the sweep
-# table shows area and frequency beside cycles.
+# Area from yosys; timing from OpenSTA in Docker (yosys 0.71's `sta` is a stub).
+# Appends one row per stage to synthesis/fmax.csv, which stage_sweep.py reads.
 #
-# The frequency is structurally meaningful, not silicon-accurate: this flow has
-# no fanout buffering and no wire-load model, so a wide net reports tens of
-# nanoseconds of delay on a single gate. Use it to see WHICH path is critical,
-# and librelane on an EA machine for a number worth quoting.
+# The frequency is structural, not silicon: no fanout buffering and no wire
+# loads, so one gate can report tens of ns. Use it to see which path is
+# critical; librelane on an EA machine gives a number worth quoting.
 #
-# Environment: NO_STA=1 skips timing, PERIOD=<ns> sets the constraint (10).
+#   env NO_STA=1 skip timing     PERIOD=<ns> constraint (default 10)
 #
-# Two shims make the RTL readable by yosys' own frontend, which has no package
-# support and no `inside` operator. Both are semantically identical to the
-# source, and they are applied to a temporary copy:
-#
-#   import frontend_pkg::*;  ->  localparam CFI_* + logic [1:0] in place of cfi_t
-#   x inside {a, b}          ->  (x == a) || (x == b)
-#
-# Requires: brew install yosys
+# The RTL is copied and rewritten for yosys' frontend (no packages, no `inside`);
+# see the substitutions below. Both rewrites are semantically identical.
+
 set -e
 STAGE="${1:-6}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"

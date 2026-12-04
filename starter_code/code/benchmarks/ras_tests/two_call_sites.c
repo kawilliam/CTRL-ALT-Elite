@@ -1,14 +1,5 @@
-/* RAS, strong case: one callee reached from two different callers.
- *
- * `sub` has a single return instruction, but it is called from via_a and from
- * via_b, so that instruction's target alternates between two addresses. A BTB
- * keyed on the return's own PC stores one target and predicts neither; a stack
- * keeps both.
- *
- * (Written this way because two calls in one loop get merged by gcc: same
- * callee, same arguments, one `jal` at the end. Calling through different
- * callers cannot be merged.)
- */
+/* RAS: one callee reached from two callers, so its single return instruction has two
+ * targets and a BTB predicts neither. (Two calls in one loop get merged by gcc.) */
 #include "feature_test.h"
 static volatile int bias = 5;
 __attribute__((noinline)) static int sub(void) { return bias; }

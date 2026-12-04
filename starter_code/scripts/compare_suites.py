@@ -1,32 +1,11 @@
 #!/usr/bin/env python3
-"""Compare CPI, cycles and overhead between the instructor's graded programs and our kernels.
+"""Cycles, CPI and overhead per benchmark folder.
 
-Reads verif/_results.txt (the harness appends one row per test per run), keeps
-the most recent result for each test, and groups tests by which directory holds
-their memory image:
+Reads verif/_results.txt (one row per test per run; the latest row wins) and
+groups tests by the folder holding their image: graded, branch, macro_op, ras,
+directed.
 
-  graded      code/benchmarks/grader_tests/<name>.x   -- the graded workloads
-  branch      code/benchmarks/branch_tests/<name>.x   -- branch-feature cases
-  macro_op    code/benchmarks/macro_op_tests/<name>.x -- fusion cases
-  ras         code/benchmarks/ras_tests/<name>.x      -- RAS cases
-  directed     neither                              -- rv32ui / pipeline tests
-
-Reported per group:
-
-  cycles, instructions, CPI          per test
-  aggregate CPI                      total cycles / total instructions
-  mean CPI                           average of the per-test values
-  geometric mean CPI                 nth root of the product; each program
-                                     weighs the same regardless of its length
-  overhead cycles                    cycles - instructions, and its share
-  stall share                        stall cycles as a share of cycles
-
-Mean and geometric mean differ because one long program dominates a raw sum:
-in the instructor suite Fibonacci is 43% of the total cycles, so the aggregate
-describes Fibonacci while the geometric mean describes a typical program.
-
-Usage:
-    python3 scripts/compare_suites.py [--all] [--csv out.csv]
+  python3 scripts/compare_suites.py [--csv out.csv]
 """
 
 import argparse

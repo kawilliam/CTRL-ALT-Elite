@@ -1,19 +1,12 @@
 #!/usr/bin/env python3
-"""objdump_analysis.py - what is actually in compiled RISC-V code.
+"""What is in compiled RISC-V code, from an `objdump -d` listing.
 
-Reads one or more `objdump -d` listings and reports the things this project needs
-to know about code nobody shaped by hand:
+  mix            instruction counts by class
+  cycles-at-best instruction count, the 1 IPC floor
+  addi+branch    adjacencies: v1 (rs1 == addi.rd), v2 (rs2 == addi.rd), not fusable
+  backward       branches, the ones a loop optimisation fires on
 
-  * instruction mix, so the mix can be compared with the hand-written kernels
-  * cycles-at-best = instruction count (the floor a perfect pipeline reaches)
-  * adjacent addi->branch pairs, split by which operand the branch tests:
-        v1   branch.rs1 == addi.rd      (what fusion v1 accepts)
-        v2   branch.rs2 == addi.rd      (what fusion v2 added)
-        -    neither, so not fusable without a third register read
-  * how many backward branches there are, since those are the ones a loop
-    optimisation would fire on
-
-Usage:  python3 objdump_analysis.py bubble.objdump [gcd.objdump ...]
+  python3 scripts/objdump_analysis.py file.objdump [...]
 """
 import re, sys
 from collections import Counter

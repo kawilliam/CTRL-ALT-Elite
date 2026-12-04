@@ -1,5 +1,5 @@
-/* Several conditional branches per iteration, all predictable. This exercises
- * the predictor's table rather than its ability to follow one loop. */
+/* Branch: four conditional branches per iteration, all predictable. Exercises the
+ * table rather than one loop. */
 #include "feature_test.h"
 FT_MAIN int main(void)
 {

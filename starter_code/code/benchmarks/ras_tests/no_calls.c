@@ -1,5 +1,4 @@
-/* Worst case for the RAS: a loop with no calls at all. Nothing to push,
- * nothing to pop. */
+/* Worst case for the RAS: no calls at all. */
 #include "feature_test.h"
 FT_MAIN int main(void)
 {

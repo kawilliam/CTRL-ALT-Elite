@@ -1,7 +1,5 @@
-/* RAS, nesting with a shared callee: `sub` is called from the loop and from
- * inside `outer`, so its single return instruction has two destinations.
- * Plain nesting would not show this -- with one target per return the BTB is
- * enough. */
+/* RAS: sub is called from the loop and through outer, so its return has two targets.
+ * Nesting with one target per return would not defeat the BTB. */
 #include "feature_test.h"
 static volatile int bias = 4;
 __attribute__((noinline)) static int sub(void) { return bias; }

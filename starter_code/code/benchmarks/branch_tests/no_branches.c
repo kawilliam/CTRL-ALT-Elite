@@ -1,5 +1,4 @@
-/* Worst case for every branch feature: straight-line arithmetic, nothing to
- * predict and nothing to redirect. */
+/* Worst case for every branch feature: straight-line arithmetic, nothing to predict. */
 #include "feature_test.h"
 FT_MAIN int main(void)
 {
