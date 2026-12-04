@@ -1,10 +1,17 @@
 #!/bin/bash
-# local_yosys_area.sh [stage] -- sky130 area on a laptop, without librelane.
+# local_synth.sh [stage] -- sky130 area AND timing on a laptop, without librelane.
 #
-# This answers "how much area does each feature cost", NOT "how fast does it
-# run": yosys 0.71's built-in `sta` accepts no options and reports no paths, so
-# there is no timing number here. Frequency still needs librelane / OpenSTA on
-# an EA machine (see synthesis/README.md).
+# Area comes from yosys; timing comes from OpenSTA in a container, because the
+# `sta` command inside yosys 0.71 is a stub. Both are recorded in
+# synthesis/fmax.csv, which code/benchmarks/stage_sweep.py reads, so the sweep
+# table shows area and frequency beside cycles.
+#
+# The frequency is structurally meaningful, not silicon-accurate: this flow has
+# no fanout buffering and no wire-load model, so a wide net reports tens of
+# nanoseconds of delay on a single gate. Use it to see WHICH path is critical,
+# and librelane on an EA machine for a number worth quoting.
+#
+# Environment: NO_STA=1 skips timing, PERIOD=<ns> sets the constraint (10).
 #
 # Two shims make the RTL readable by yosys' own frontend, which has no package
 # support and no `inside` operator. Both are semantically identical to the
@@ -70,6 +77,7 @@ setundef -zero
 splitnets
 opt_clean -purge
 stat -liberty $LIB
+write_verilog -noattr netlist.v
 YS
 
 out=$(cd "$WORK" && yosys synth.ys 2>&1)
@@ -81,8 +89,33 @@ if [ -z "$area" ]; then
 fi
 
 echo "stage $STAGE: area ${area} um^2, cells ${cells:-?}"
+
+fmax=""; pmin=""; netlist=""
+if [ "${NO_STA:-0}" != "1" ] && command -v docker >/dev/null 2>&1; then
+    cp "$WORK"/netlist.v "$REPO/synth.v"
+    echo "timing: OpenSTA in docker (period ${PERIOD:-10} ns)"
+    out=$(cd "$REPO" && docker run --rm --platform linux/amd64 -v "$REPO":/work -w /work \
+        -e PERIOD="${PERIOD:-10}" -e NETLIST=synth.v \
+        --entrypoint /OpenSTA/build/sta openroad/opensta:latest \
+        -exit synthesis/timing.tcl 2>&1)
+    fmax=$(printf '%s' "$out" | awk '/RESULT fmax_mhz/{print $4}')
+    pmin=$(printf '%s' "$out" | awk '/RESULT period_min_ns/{print $4}')
+    if [ -n "$fmax" ]; then
+        echo "  fmax ${fmax} MHz (period_min ${pmin} ns)"
+        echo "  note: no fanout buffering and no wire loads, so treat this as"
+        echo "        path structure, not a number to quote (see synthesis/README.md)"
+    else
+        printf '%s' "$out" | grep -iE "^Error" | head -2
+        echo "  STA failed; area recorded, fmax left empty"
+    fi
+    netlist="yosys-shim+opensta"
+else
+    echo "timing skipped (NO_STA set or docker missing)"
+    netlist="yosys-shim"
+fi
+
 csv="$REPO/synthesis/fmax.csv"
 [ -f "$csv" ] || echo "stage,script,area_um2,cells,fmax_mhz,period_min_ns" > "$csv"
-echo "$STAGE,yosys-shim,${area},${cells:-},," >> "$csv"
-echo "recorded in synthesis/fmax.csv (fmax empty by design)"
+echo "$STAGE,${netlist},${area},${cells:-},${fmax},${pmin}" >> "$csv"
+echo "recorded in synthesis/fmax.csv"
 rm -rf "$WORK"

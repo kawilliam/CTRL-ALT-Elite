@@ -34,7 +34,7 @@ becomes a hierarchy error, which is the failure you want.
 
 ## Area on a laptop, without librelane
 
-`synthesis/local_yosys_area.sh [stage]` maps the design against the sky130
+`synthesis/local_synth.sh [stage]` maps the design against the sky130
 library with a plain `brew install yosys`, and records the area in
 `synthesis/fmax.csv` where the analysis scripts pick it up.
 
@@ -61,13 +61,18 @@ CSV with an fmax column.
 
 ## Timing on a laptop: Yosys + OpenSTA in Docker
 
-`sta` in yosys 0.71 is a stub (no options, no paths), but OpenSTA is available as
-a container. This runs the repository's own `timing.tcl` against a netlist
-produced by `local_yosys_area.sh`:
+`synthesis/local_synth.sh <stage>` does area and timing in one run: yosys builds
+the netlist, OpenSTA in a container times it, and the row lands in
+`synthesis/fmax.csv`, which `stage_sweep.py --synth` reads and prints beside the
+cycle counts.
+
+`sta` in yosys 0.71 is a stub (no options, no paths), which is why timing needs
+the container. This runs the repository's own `timing.tcl` against a netlist
+produced by `local_synth.sh`:
 
 ```bash
 brew install yosys
-./synthesis/local_yosys_area.sh 6          # writes area; the netlist step is below
+./synthesis/local_synth.sh 6          # writes area; the netlist step is below
 # build synth.v with the shim flow, then:
 export PERIOD=10 NETLIST=synth.v
 docker pull --platform linux/amd64 openroad/opensta:latest

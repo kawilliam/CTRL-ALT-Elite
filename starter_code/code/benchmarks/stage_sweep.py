@@ -139,6 +139,9 @@ def main():
     ap.add_argument("--suite", choices=["both", "kernels", "instructor"], default="both")
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")
+    ap.add_argument("--synth", action="store_true",
+                    help="run synthesis/local_synth.sh per stage first, so the "
+                         "fmax and area columns are measured rather than stale")
     args = ap.parse_args()
 
     suites = {}
@@ -151,14 +154,18 @@ def main():
         if not s:
             sys.exit(f"no .x images found for suite '{name}'")
 
-    synth = load_synthesis(SYNTH_CSV)
-    if not synth:
-        print(f"note: no synthesis data at {os.path.relpath(SYNTH_CSV, REPO)};")
-        print("      fmax and area will show as '--' until")
-        print("      ./synthesis/fmax_sweep.sh has run for these stages.")
     results, base = {}, {}
     for stage in args.stages:
         print(f"\n=== STAGE {stage} ===")
+        if args.synth:
+            script = os.path.join(REPO, "synthesis", "local_synth.sh")
+            print(f"  synthesis ({os.path.relpath(script, REPO)})")
+            r = subprocess.run(["bash", script, str(stage)], capture_output=True, text=True)
+            for line in (r.stdout or "").splitlines():
+                if line.strip():
+                    print(f"    {line}")
+            if r.returncode != 0:
+                print("    synthesis failed; fmax/area will be missing for this stage")
         rebuild(stage)
         results[stage] = {}
         for label, suite in suites.items():
@@ -171,6 +178,13 @@ def main():
             base.setdefault(label, {n: v["cycles"] for n, v in r["per"].items()})
             print(f"    -> {sum(v['passed'] for v in r['per'].values())}/{len(r['per'])} pass,"
                   f" {cycles} cycles")
+
+    # read the synthesis results now: --synth writes them during the sweep
+    synth = load_synthesis(SYNTH_CSV)
+    if not synth:
+        print(f"note: no synthesis data at {os.path.relpath(SYNTH_CSV, REPO)};")
+        print("      fmax and area show '--' until ./synthesis/local_synth.sh")
+        print("      (or --synth) has run for these stages.")
 
     print("\nSUMMARY")
     for label in suites:
