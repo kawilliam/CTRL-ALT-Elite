@@ -329,10 +329,18 @@ module rv_core
 
     // ---------- RAS (stage 6) ---------- //
     // Speculative push/pop in fetch, restored from a pointer checkpoint on a
-    // redirect. The restore has to cover BOTH redirect paths: on this core a
-    // conditional branch resolves in decode (flush_d), so hooking only
-    // `mispredict` would leave wrong-path pushes in the stack after every
-    // decode-stage mispredict.
+    // redirect.
+    //
+    // What actually protects against wrong-path pushes is the gate on the push
+    // itself: ras_push is qualified by is_insn_en (= ~(flush | flush_d)) and by
+    // pc_en. Fetch holds one instruction, so a call can only be present in the
+    // cycle the redirect is detected, when that gate already holds it off.
+    //
+    // The `| flush_d` term below is therefore defence in depth, not a live
+    // requirement: mutating it away to `mispredict` alone leaves every test
+    // passing, including calls-mispredict. It stays because it costs one OR
+    // gate and keeps the restore correct if the fetch depth grows or the gate
+    // changes.
     generate
       if (F_RAS) begin : g_ras
         assign ras_push = pre_en_call && is_insn_en && pc_en;
