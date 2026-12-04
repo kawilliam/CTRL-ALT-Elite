@@ -12,7 +12,7 @@
 
 
 module rv_official_tb #(
-   parameter int CORE_STAGE = 5   // feature ladder, overridden with -GCORE_STAGE
+   parameter int CORE_STAGE = 2   // feature ladder, overridden with -GCORE_STAGE
 );
 
    logic clk = 0;

@@ -17,7 +17,7 @@
   `define FUSE_V2_DEFAULT 1
 `endif
 `ifndef CORE_STAGE_DEFAULT
-  `define CORE_STAGE_DEFAULT 5
+  `define CORE_STAGE_DEFAULT 2
 `endif
 
 module rv_core
@@ -204,6 +204,10 @@ module rv_core
     //   early resolution + load fix (2)    branches/jalr resolve in D; load-use
     //                                        forwarding with the narrow interlock
     //   macro-op fusion (3)                + addi+branch pairs fused in fetch
+    //
+    // The default is 2. Fusion is a demonstration configuration: it removes 3.9%
+    // of the graded cycles but its extra logic costs area, and frequency cannot be
+    // measured with the flow available here, so nothing justifies shipping it.
     //
     // Fusion sits last because the pair resolves in X and needs the D-stage
     // redirect path to coexist with it; before early resolution existed that was
