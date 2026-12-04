@@ -29,6 +29,7 @@ Everything this project reports is produced by a script; nothing is typed by
 hand. From `starter_code/`:
 
 ```bash
+make install     # install what is missing (brew formulas, OpenSTA image)
 make tools       # what is installed, and what each missing tool disables
 make test        # the 69-test suite (needs verilator)
 make measure     # cycles, CPI, overhead, geomean speedup per suite

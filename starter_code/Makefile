@@ -2,6 +2,7 @@
 # work lives in verif/, synthesis/ and code/benchmarks/.
 #
 #   make tools                 what is installed, and what each tool enables
+#   make install               install what is missing (brew + docker image)
 #   make test                  the 69-test suite
 #   make measure               suite + cycles, CPI, overhead, geomean per suite
 #   make synth STAGE=6         area (and fmax when docker is available)
@@ -11,10 +12,13 @@
 STAGE  ?= 6
 STAGES ?= 0 1 2 3 4 5 6
 
-.PHONY: tools test measure synth stages everything clean
+.PHONY: tools install test measure synth stages everything clean
 
 tools:
 	@bash scripts/check_tools.sh
+
+install:
+	@bash scripts/install_tools.sh
 
 test:
 	@make -s sim-all -C verif/

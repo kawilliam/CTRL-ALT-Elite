@@ -33,3 +33,5 @@ echo "What you can do:"
 [ -n "$have_yosys" ]     && echo "  make synth STAGE=6   area (and fmax if docker is set up)"
 [ -n "$have_yosys" ]     && echo "  make stages STAGES='4 5 6'   the whole ladder in one table"
 echo "  make tools     this message"
+command -v verilator >/dev/null 2>&1 && command -v yosys >/dev/null 2>&1 || \
+    echo "  make install   installs what is missing (brew formula(s), OpenSTA image)"
