@@ -46,7 +46,7 @@ than a made-up value.
 The core can be rebuilt at any point in its history with one parameter:
 
 ```bash
-make run -C verif/ TEST_DIR=benchmarks/professor TEST=Fibo -- STAGE=2
+make run -C verif/ TEST_DIR=benchmarks/professor TEST=Fibonacci STAGE=2
 ```
 
 `STAGE=0` is the bare pipeline, `STAGE=2` adds BHT/BTB, `STAGE=3` early branch
