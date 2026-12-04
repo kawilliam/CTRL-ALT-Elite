@@ -15,10 +15,10 @@ STAGES ?= 0 1 2 3 4 5 6
 .PHONY: tools install test measure synth stages everything clean
 
 tools:
-	@bash scripts/check_tools.sh
+	@bash scripts/tools.sh
 
 install:
-	@bash scripts/install_tools.sh
+	@bash scripts/tools.sh --install
 
 test:
 	@make -s sim-all -C verif/
