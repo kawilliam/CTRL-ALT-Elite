@@ -13,6 +13,7 @@
 set -u
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$REPO" || exit 1          # the flow uses paths relative to starter_code/
 CSV="$REPO/synthesis/fmax.csv"
 stages=("$@")
 [ ${#stages[@]} -eq 0 ] && stages=(0 1 2 3 4 5 6)
@@ -31,7 +32,7 @@ done
 for stage in "${stages[@]}"; do
     echo
     echo "=== stage $stage ==="
-    out=$("$REPO/scripts/synth_ea.sh" 2>&1) || { echo "$out" | tail -5; continue; }
+    out=$(STAGE="$stage" "$REPO/scripts/synth_ea.sh" 2>&1) || { echo "$out" | tail -5; continue; }
     printf '%s\n' "$out" | tail -12
 
     area=$(printf '%s\n' "$out" | sed -n 's/^area: \([0-9.]*\) um.*/\1/p' | tail -1)
