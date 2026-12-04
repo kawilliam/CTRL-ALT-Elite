@@ -165,10 +165,12 @@ only variant above it costs the most and helps two kernels.
 
 ### Suite-wide ranking (dynamic, all fourteen kernels)
 
-`fusion_analysis.py` recovers the dynamic stream from each kernel's source plus the
-measured retired-instruction count, so pairs inside a loop are counted once per
-iteration rather than once per source line. Totals over the suite: 1339 cycles,
-1123 retired instructions.
+Numbers below come from a dynamic census of the kernels' sources: pairs inside a
+loop counted once per iteration, not once per source line. Totals over the
+suite at the time: 1339 cycles, 1123 retired instructions. The script that
+produced them has been removed -- the same measurement is available from the
+real graded binaries with `objdump_analysis.py`, which is what the project uses
+now.
 
 | Fusion | Dynamic pairs | Fire rate | Cycles saved | % of cycles | Cost |
 |---|---|---|---|---|---|
