@@ -165,7 +165,11 @@ def main():
                 if line.strip():
                     print(f"    {line}")
             if r.returncode != 0:
-                print("    synthesis failed; fmax/area will be missing for this stage")
+                for line in (r.stderr or "").splitlines():
+                    if line.strip():
+                        print(f"    {line}")
+                print("    synthesis skipped: fmax and area stay '--' for this stage")
+                print("    (the cycle counts below are unaffected)")
         rebuild(stage)
         results[stage] = {}
         for label, suite in suites.items():

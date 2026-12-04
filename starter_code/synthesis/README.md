@@ -98,3 +98,28 @@ For a frequency you can quote, use librelane (OpenROAD) on an EA machine: it
 buffers, applies wire loads, and produces a number that means something.
 
 Area is not affected by that problem and is reported normally.
+
+## Fresh clone: what works with which tools
+
+The EDA tools are not vendored, so what a script can do depends on the machine:
+
+| installed | what you get |
+|---|---|
+| verilator + python3 | the full 69-test suite, cycles, CPI, overhead, geomean speedup -- the actual measurements |
+| + `brew install yosys` | area per stage |
+| + Docker Desktop and `docker pull --platform linux/amd64 openroad/opensta` | fmax and the path report |
+
+```bash
+# minimum, no EDA tools at all
+make sim-all -C verif/
+python3 code/benchmarks/compare_suites.py
+
+# everything, including synthesis
+python3 code/benchmarks/stage_sweep.py --stages 4 5 6 --synth
+```
+
+`synthesis/fmax.csv` is intentionally gitignored: it is a measurement of one
+commit, and shipping it would let a stale number travel with the code. Without
+it, the area and fmax columns print `--` and the script says why rather than
+inventing a value. `local_synth.sh` checks for yosys up front and exits with the
+install command if it is missing.

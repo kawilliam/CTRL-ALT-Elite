@@ -24,6 +24,18 @@
 set -e
 STAGE="${1:-6}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+
+# Preflight. The toolchain is deliberately not vendored, so say what is missing
+# rather than dying halfway through with a command-not-found.
+command -v yosys >/dev/null 2>&1 || {
+    echo "yosys not found. Install it first:  brew install yosys" >&2
+    echo "(or run this on a machine that has it; area and fmax are optional)" >&2
+    exit 2
+}
+if [ "${NO_STA:-0}" != "1" ] && ! command -v docker >/dev/null 2>&1; then
+    echo "docker not found: area will be measured, fmax will be left empty." >&2
+    echo "Install Docker Desktop, or set NO_STA=1 to skip timing quietly." >&2
+fi
 WORK="$(mktemp -d -t synthlocal.XXXXXX)"
 LIB="$REPO/synthesis/sky130nm.lib"
 
