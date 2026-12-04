@@ -10,9 +10,9 @@ branch features do. Rebuild with `make bench-build`.
 | `many_branches.c` | four conditional branches per iteration | exercises the table, not the ability to follow one loop |
 | `no_branches.c` | straight-line arithmetic | worst case: nothing to predict |
 
-Measured cycles across the ladder (`--stages 1 2 3`):
+Measured cycles across the ladder (`--stages 2 3 4`):
 
-| test | s1 no prediction | s2 BHT/BTB | s3 early resolution |
+| test | s2 no prediction | s3 BHT/BTB | s4 early resolution |
 |---|---|---|---|
 | predictable_loop | 377 | 305 | 302 |
 | alternating | 376 | 344 | 321 |

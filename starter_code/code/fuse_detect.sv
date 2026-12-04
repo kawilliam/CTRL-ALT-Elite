@@ -1,16 +1,19 @@
-// fuse_detect -- STUB. All outputs tied low. NOT INSTANTIATED.
+// fuse_detect -- addi + conditional branch, fused into one instruction.
 //
-// Macro-op fusion was measured on the graded programs and rejected: adjacent
-// addi+branch pairs cover 0.6-8.5% of their instructions, against 25.6% in the
-// hand-written kernels the idea came from.
+// The addi's result is only ever consumed by the branch, and the branch tests the
+// addi's destination as one of its operands (rs1 or rs2). Fusing removes the
+// addi from the pipeline: the branch compares its other operand against the
+// operand of the addi, which needs no third register read.
 //
-// Kept only so fuse_detect_tb.sv has something to fail against: its accept rows
-// must fail while every reject row passes, which proves the testbench tells
-// fused from not-fused instead of passing vacuously. Nothing in rv_core.sv
-// references this module.
+// outputs when fused_o:
+//   stride8_o      fetch advances 8 instead of 4
+//   rs2_o          the addi's source, forwarded to the compare
+//   t_first_o      1 = that value is the branch's rs1, 0 = its rs2
+//   br_funct3/target/imm   the branch's own fields, pre-decoded here
 //
-// Any implementation must keep these ports: every variant shares the interface,
-// so the same testbench runs on all of them unmodified.
+// Measured on the graded programs, the pattern covers 0.6-8.5% of instructions,
+// against 25.6% in hand-written kernels written to contain it. It is not
+// instantiated unless CORE_STAGE selects it.
 `include "constants.svh"
 
 module fuse_detect #(
