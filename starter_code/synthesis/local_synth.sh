@@ -116,6 +116,8 @@ fi
 
 csv="$REPO/synthesis/fmax.csv"
 [ -f "$csv" ] || echo "stage,script,area_um2,cells,fmax_mhz,period_min_ns" > "$csv"
+# replace any previous row for this stage, so re-running does not accumulate
+grep -v "^${STAGE}," "$csv" > "$csv.tmp" && mv "$csv.tmp" "$csv"
 echo "$STAGE,${netlist},${area},${cells:-},${fmax},${pmin}" >> "$csv"
 echo "recorded in synthesis/fmax.csv"
 rm -rf "$WORK"
