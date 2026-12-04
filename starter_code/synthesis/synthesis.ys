@@ -5,7 +5,12 @@ plugin -i slang
 # first setup the include paths
 verilog_defaults -add -Icode/
 
-read_slang -Icode \
+read_slang -D SYNTHESIS -Icode \
+    code/frontend_pkg.sv \
+    code/pre_decode.sv \
+    code/bht.sv \
+    code/btb.sv \
+    code/ras.sv \
     code/branch_control.sv \
     code/decode.sv \
     code/alu.sv \
