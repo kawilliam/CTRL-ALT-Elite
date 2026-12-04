@@ -17,3 +17,5 @@ synthesis/yosys.log
 .DS_Store
 out.txt
 *_results.txt
+rv_core_show.dot
+*.dot
