@@ -5,12 +5,17 @@
 # Run from starter_code/.
 #
 #   STAGE=<n>          core configuration (default 6)
-#   PERIODS="10 8 6"   sweep points in ns
+#   PERIODS="300 200 140"  sweep points in ns
+#
+# The default points bracket a path in the 100-200 ns range, which is where this
+# design lands when the memory is synthesised as flops and muxes. A sweep of
+# 10..2 ns only reports that everything fails, and the fmax it extrapolates from
+# that says nothing.
 
 
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-PERIODS="${PERIODS:-10 8 6 5 4 3 2.5 2}"
+PERIODS="${PERIODS:-300 200 160 150 140 130 120 100 80}"
 STAGE="${STAGE:-6}"
 NETLIST=synth.v
 export NETLIST
@@ -53,4 +58,3 @@ fi
 
 echo
 echo "fmax is the value at the constraint where slack crosses 0 (period_min == constraint)."
-echo "Compare against the FUSE_ENABLE=0 run: fusion pays only while the ratio > 0.782."

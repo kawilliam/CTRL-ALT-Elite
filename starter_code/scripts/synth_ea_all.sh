@@ -52,4 +52,4 @@ done
 
 echo
 echo "ladder with frequency:"
-python3 "$REPO/scripts/stats.py" stages --fmax 2>/dev/null | tail -12
+python3 "$REPO/scripts/stats.py" stages --fmax | tail -14
