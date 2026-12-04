@@ -10,8 +10,8 @@ to know about code nobody shaped by hand:
         v1   branch.rs1 == addi.rd      (what fusion v1 accepts)
         v2   branch.rs2 == addi.rd      (what fusion v2 added)
         -    neither, so not fusable without a third register read
-  * loop-back branches specifically, since that is the pair that fires once per
-    iteration and dominates any loop optimisation
+  * how many backward branches there are, since those are the ones a loop
+    optimisation would fire on
 
 Usage:  python3 objdump_analysis.py bubble.objdump [gcd.objdump ...]
 """
@@ -37,8 +37,29 @@ def parse(path):
         pc = int(m.group(1), 16)
         mn = m.group(3).lower()
         ops = [o.strip().split(' ')[0] for o in m.group(4).split(',')] if m.group(4).strip() else []
+        mn, ops = normalise(mn, ops)
         ins.append((pc, mn, ops))
     return ins
+
+# Disassemblers print pseudo-instructions; the analysis is written against the
+# canonical forms, so expand them first. Without this, a compiled loop shows up
+# as having no branches at all because it uses bnez.
+PSEUDO_BRANCH = {"bnez": "bne", "beqz": "beq", "blez": "bge", "bgtz": "blt"}
+
+
+def normalise(mn, ops):
+    if mn in PSEUDO_BRANCH:
+        return PSEUDO_BRANCH[mn], [ops[0], "zero"] + ops[1:]
+    if mn == "li" and len(ops) == 2:
+        return "addi", [ops[0], "zero", ops[1]]
+    if mn == "ret":
+        return "jalr", ["zero", "zero", "ra"]
+    if mn == "jr" and ops:
+        return "jalr", ["zero", ops[0], "zero"]
+    if mn == "j" and ops:
+        return "jal", ["zero", ops[0]]
+    return mn, ops
+
 
 def kind(mn):
     if mn in COND:   return 'branch'
@@ -91,17 +112,11 @@ def main(paths):
             print(f"  -> fusion could remove {fusable} of {total} instructions "
                   f"= {100*fusable/total:.1f}% at best (one cycle each)")
 
-        # every backward branch: does the loop counter get fused?
-        backs = [(pc, mn, ops) for pc, mn, ops in ins if mn in COND and len(ops) >= 3
-                 and re.match(r'^[0-9a-f]+$', ops[2]) and int(ops[2], 16) < pc]
-        print(f"  backward branches: {len(backs)}")
-        for pc, mn, ops in backs:
-            prev = next((x for x in reversed(ins) if x[0] < pc), None)
-            tag = "—"
-            if prev and prev[0] == pc - 4 and prev[1] == 'addi':
-                rd = prev[2][0]
-                tag = "v1" if ops[0] == rd else ("v2" if ops[1] == rd else "not fusable")
-            print(f"    {pc:#08x}  {mn:5} {','.join(ops):18}  preceding addi: {tag}")
+        # how many backward branches there are, without listing them
+        backs = sum(1 for pc, mn, ops in ins
+                    if mn in COND and len(ops) >= 3
+                    and re.match(r'^[0-9a-f]+$', ops[2]) and int(ops[2], 16) < pc)
+        print(f"  backward branches: {backs}")
 
 if __name__ == '__main__':
     if len(sys.argv) < 2:

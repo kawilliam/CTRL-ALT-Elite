@@ -78,7 +78,8 @@ fi
 echo
 echo "What you can do:"
 [ -n "$have_verilator" ] && echo "  make test            the 69-test suite"
-[ -n "$have_verilator" ] && echo "  make measure         cycles, CPI, overhead per suite"
+[ -n "$have_verilator" ] && echo "  make stats           every statistic in one report"
+echo "  make measure         cycles, CPI, overhead per suite"
 [ -n "$have_riscv" ]     && echo "  make bench-build     reassemble the kernel images"
 [ -n "$have_yosys" ]     && echo "  make synth STAGE=6   area (and fmax with docker)"
 [ -n "$have_yosys" ]     && echo "  make stages          the ladder in one table"

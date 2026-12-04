@@ -4,6 +4,7 @@
 #   make tools                 what is installed, and what each tool enables
 #   make install               install what is missing (brew + docker image)
 #   make test                  the 69-test suite
+#   make stats                 every statistic, in one report
 #   make measure               suite + cycles, CPI, overhead, geomean per suite
 #   make synth STAGE=6         area (and fmax when docker is available)
 #   make stages STAGES=4,5,6   the whole ladder: cycles and area/fmax per stage
@@ -12,7 +13,7 @@
 STAGE  ?= 6
 STAGES ?= 0 1 2 3 4 5 6
 
-.PHONY: tools install test measure synth stages everything clean
+.PHONY: tools install test measure stats synth stages everything clean
 
 tools:
 	@bash scripts/tools.sh
@@ -22,6 +23,9 @@ install:
 
 test:
 	@make -s sim-all -C verif/
+
+stats:
+	@python3 scripts/stats.py all
 
 measure: test
 	@python3 scripts/compare_suites.py

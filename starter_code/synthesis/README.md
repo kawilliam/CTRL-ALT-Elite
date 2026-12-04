@@ -97,11 +97,11 @@ The EDA tools are not vendored, so what a script can do depends on the machine:
 
 ```bash
 # minimum, no EDA tools at all
-make sim-all -C verif/
-python3 scripts/compare_suites.py
+make test
+python3 scripts/stats.py cycles
 
 # everything, including synthesis
-python3 scripts/stage_sweep.py --stages 4 5 6 --synth
+python3 scripts/stats.py stages --synth
 ```
 
 `synthesis/fmax.csv` is intentionally gitignored: it is a measurement of one
