@@ -130,7 +130,7 @@ def main():
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")
     ap.add_argument("--synth", action="store_true",
-                    help="run synthesis/local_synth.sh per stage first, so the "
+                    help="run scripts/synth_local.sh per stage first, so the "
                          "fmax and area columns are measured rather than stale")
     args = ap.parse_args()
 
@@ -148,7 +148,7 @@ def main():
     for stage in args.stages:
         print(f"\n=== STAGE {stage} ===")
         if args.synth:
-            script = os.path.join(REPO, "synthesis", "local_synth.sh")
+            script = os.path.join(REPO, "scripts", "synth_local.sh")
             print(f"  synthesis ({os.path.relpath(script, REPO)})")
             r = subprocess.run(["bash", script, str(stage)], capture_output=True, text=True)
             for line in (r.stdout or "").splitlines():

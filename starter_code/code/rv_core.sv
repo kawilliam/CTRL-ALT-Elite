@@ -41,6 +41,22 @@ module rv_core
     // fusion payload, fetch -> D -> X
     logic              dx_resolved;
 
+    // Macro-op fusion. Off by default; CORE_STAGE 6 selects the configuration
+    // that demonstrates it. The pair occupies one slot: the branch rides in D
+    // with the addi's source as its second operand, so the addi never issues.
+    logic        fuse_found, fuse_stride8, fuse_t_first;
+    logic [4:0]  fuse_rs2;
+    logic [2:0]  fuse_funct3;
+    logic [31:0] fuse_target, fuse_imm;
+    logic        fd_fused, dx_fused, e_fuse_taken;
+    logic        fd_t_first, dx_t_first;
+    logic [4:0]  fd_br_rs2;
+    logic [2:0]  fd_br_funct3, dx_br_funct3;
+    logic [31:0] fd_br_target, dx_br_target;
+    logic [AWIDTH-1:0] bht_pc;
+    logic        fuse_bp_taken;
+    logic [DWIDTH-1:0] f_insn2;       // second word from the memory, fusion only
+
     logic [AWIDTH-1:0] f_pc;          // next-PC input to fetch
     logic [AWIDTH-1:0] pc;            // current PC
     logic [DWIDTH-1:0] f_insn;        // instruction read from memory
@@ -58,6 +74,9 @@ module rv_core
     logic [4:0] d_rs1;                // source register 1
     logic [4:0] d_rs2;                // source register 2
     logic [4:0] rf_rs2;               // register file read
+    // A fused pair decodes as its addi, whose rs2 field is an immediate. The
+    // comparison needs the branch's other operand instead.
+    wire  [4:0] d_rs2_eff = fd_fused ? fd_br_rs2 : d_rs2;
     logic [6:0] d_funct7;             // funct7 field
     logic [2:0] d_funct3;             // funct3 field
     logic [DWIDTH-1:0] d_imm;         // immediate
@@ -189,6 +208,9 @@ module rv_core
     // that changed one instruction class by 1.7%.
     localparam bit F_JALR_D    = F_EARLY_RES;        // part of g_early_res
 
+    localparam bit F_MACRO_OP  = (CORE_STAGE >= 6);  // g_macro_op
+    wire fuse_on = F_MACRO_OP & fuse_found & fuse_stride8;
+
     localparam int RAS_DEPTH    = 8;
     localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
 
@@ -225,16 +247,23 @@ module rv_core
     assign f_pc = (mispredict) ? e_npc
                 : (flush_d) ? d_npc
                 : (pre_redir) ? pre_target
+                : (fuse_bp_taken) ? fuse_target
                 : (bp_taken) ? bp_target
                 : pc;
 
     // Save our guess for this instruction, to be checked in execute
+    // The branch of a fused pair sits at pc+4 and is never fetched as its own
+    // instruction, so it is looked up explicitly: one mux on the BHT index.
+    assign bht_pc = fuse_on ? pc + 32'd4 : pc;
+    assign fuse_bp_taken = fuse_on & bht_taken;
+
     assign f_pred_npc = (pre_redir) ? pre_target
+                      : (fuse_bp_taken) ? fuse_target
                       : (bp_taken) ? bp_target
-                      : pc + 32'd4;
+                      : pc + (fuse_on ? 32'd8 : 32'd4);
 
     // Checks if next anything other than pc + 4, feeds to fetch module
-    assign jump_branch = mispredict || flush_d || pre_redir  || bp_taken;
+    assign jump_branch = mispredict || flush_d || pre_redir || fuse_bp_taken || bp_taken;
 
     // stall and flush logic instantiation
     // For stage 1, you do not need to modify this
@@ -256,7 +285,7 @@ module rv_core
         .rst(reset),
         .next_pc_i(f_pc),
         .pc_en_i(pc_en),
-      .stride8_i(1'b0),          // fusion drives this when F_MACRO_OP is selected
+      .stride8_i(fuse_on),
         .jump_branch_i(jump_branch),
         .pc_o(pc)
     );
@@ -291,6 +320,37 @@ module rv_core
       end
     endgenerate
 
+    // Macro-op detector. Off unless CORE_STAGE selects it, so the default build
+    // contains no fusion logic at all.
+    generate
+      if (F_MACRO_OP) begin : g_macro_op
+        fuse_detect #(
+            .AWIDTH(32),
+            .DWIDTH(32)
+        ) fuse_detect1 (
+          .insn_a_i   (f_insn),
+          .insn_b_i   (f_insn2),
+          .pc_i       (pc),
+          .is_insn_i  (is_insn_en),
+          .fused_o    (fuse_found),
+          .stride8_o  (fuse_stride8),
+          .rs2_o      (fuse_rs2),
+          .t_first_o  (fuse_t_first),
+          .br_funct3_o(fuse_funct3),
+          .br_target_o(fuse_target),
+          .br_imm_o   (fuse_imm)
+        );
+      end else begin : g_macro_op_off
+        assign fuse_found = 1'b0;
+        assign fuse_stride8 = 1'b0;
+        assign fuse_rs2 = 5'd0;
+        assign fuse_t_first = 1'b0;
+        assign fuse_funct3 = 3'd0;
+        assign fuse_target = '0;
+        assign fuse_imm = '0;
+      end
+    endgenerate
+
     // BHT: direction of conditional branches, trained in execute
     generate
       if (F_PREDICT) begin : g_bht
@@ -300,10 +360,10 @@ module rv_core
         ) bht1 (
           .clk(clk),
           .rst(reset),
-          .pc_i(pc),
-          .update_i(dx_opcode == `B_TYPE),
-          .update_pc_i(dx_pc),
-          .update_taken_i(e_brtaken),
+          .pc_i(bht_pc),
+          .update_i((dx_opcode == `B_TYPE) || dx_fused),
+          .update_pc_i(dx_fused ? dx_pc + 32'd4 : dx_pc),
+          .update_taken_i(dx_fused ? e_fuse_taken : e_brtaken),
           .taken_o(bht_taken)
         );
       end else begin : g_bht_off
@@ -411,20 +471,20 @@ module rv_core
       .stall_i(stall),
       .pred_npc_i(f_pred_npc),
       .ras_ptr_i(f_ras_ptr),
-      .fused_i(1'b0),
-      .br_rs2_i(5'd0),
-      .br_funct3_i(3'd0),
-      .br_target_i('0),
-      .t_first_i(1'b0),
+      .fused_i(fuse_on),
+      .br_rs2_i(fuse_rs2),
+      .br_funct3_i(fuse_funct3),
+      .br_target_i(fuse_target),
+      .t_first_i(fuse_t_first),
       .pc_o(fd_pc),
       .insn_o(fd_insn),
       .pred_npc_o(fd_pred_npc),
       .ras_ptr_o(fd_ras_ptr),
-      .fused_o(),
-      .br_rs2_o(),
-      .br_funct3_o(),
-      .br_target_o(),
-      .t_first_o()
+      .fused_o(fd_fused),
+      .br_rs2_o(fd_br_rs2),
+      .br_funct3_o(fd_br_funct3),
+      .br_target_o(fd_br_target),
+      .t_first_o(fd_t_first)
     );
 
     // ---------- DECODE STAGE ---------- //
@@ -574,7 +634,7 @@ module rv_core
       .funct7_i(d_funct7),
       .rd_i(d_rd),
       .rs1_i(d_rs1),
-      .rs2_i(rf_rs2),   // == d_rs2; the fused-pair mux is gone with the feature
+      .rs2_i(d_rs2_eff),   // == d_rs2 unless the slot is a fused pair
       .flush_i(flush),
       .stall_i(stall),
       .pcsel_i(c_pcsel),
@@ -588,10 +648,10 @@ module rv_core
       .wbsel_i(c_wbsel),
       .pred_npc_i(fd_pred_npc),
       .ras_ptr_i(fd_ras_ptr),
-      .fused_i(1'b0),
-      .br_funct3_i(3'd0),
-      .br_target_i('0),
-      .t_first_i(1'b0),
+      .fused_i(fd_fused),
+      .br_funct3_i(fd_br_funct3),
+      .br_target_i(fd_br_target),
+      .t_first_i(fd_t_first),
       .resolved_i(d_jalr_resolved),
       .pc_o(dx_pc),
       .imm_o(dx_imm),
@@ -606,10 +666,10 @@ module rv_core
       .ctrl_reg_o(`D_X),
       .pred_npc_o(dx_pred_npc),
       .ras_ptr_o(dx_ras_ptr),
-      .fused_o(),
-      .br_funct3_o(),
-      .br_target_o(),
-      .t_first_o(),
+      .fused_o(dx_fused),
+      .br_funct3_o(dx_br_funct3),
+      .br_target_o(dx_br_target),
+      .t_first_o(dx_t_first),
       .resolved_o(dx_resolved)
     );
 
@@ -679,7 +739,7 @@ module rv_core
     // makes the X-stage redirect win over the D-stage one and cancels the gain.
     generate
       if (F_EARLY_RES) begin : g_ctrl_d
-        assign e_ctrl = e_pcsel && !dx_resolved;   // branches resolved in D
+        assign e_ctrl = (e_pcsel && !dx_resolved) || dx_fused;   // fused pairs resolve here
       end else begin : g_ctrl_x
         // Every branch reaches here, taken or not: a branch predicted taken but
         // not taken must still be checked, or fetch stays on the wrong path.
@@ -696,7 +756,9 @@ module rv_core
     generate
       if (F_EARLY_RES) begin : g_npc_d
         // Branches resolved in D never need this; it covers jal and jalr.
-        assign e_npc = (e_brtaken || e_pcsel) ? e_res : (dx_pc + 32'd4);
+        assign e_npc = (e_fuse_taken) ? dx_br_target
+                     : (e_brtaken || e_pcsel) ? e_res
+                     : dx_pc + (dx_fused ? 32'd8 : 32'd4);
       end else begin : g_npc_x
         // Stages 0-2 also resolve branches and jal here, so a not-taken branch
         // must still fall through to pc+4 while jal takes the ALU target.
@@ -704,6 +766,42 @@ module rv_core
                        ? e_res : (dx_pc + 32'd4);
       end
     endgenerate
+
+    // Fused compare. The addi's result is in e_res; the branch's other operand is
+    // forwarded register data. dx_t_first says which side of the comparison the
+    // addi result belongs on: swapping both operands preserves BEQ/BNE and
+    // inverts BLT/BGE, which is what the mirrored form needs.
+    logic fuse_breq, fuse_brlt, fused_brtaken;
+
+    generate
+      if (F_MACRO_OP) begin : g_fuse_cmp
+        branch_control #(.DWIDTH(DWIDTH)) fuse_cmp (
+          .opcode_i(`B_TYPE),
+          .funct3_i(dx_br_funct3),
+          .rs1_i(dx_t_first ? e_res   : fwd_rs2),
+          .rs2_i(dx_t_first ? fwd_rs2 : e_res),
+          .breq_o(fuse_breq),
+          .brlt_o(fuse_brlt)
+        );
+        always_comb begin
+          unique case (dx_br_funct3)
+            `F3_BEQ:  fused_brtaken =  fuse_breq;
+            `F3_BNE:  fused_brtaken = !fuse_breq;
+            `F3_BLT:  fused_brtaken =  fuse_brlt;
+            `F3_BLTU: fused_brtaken =  fuse_brlt;
+            `F3_BGE:  fused_brtaken = !fuse_brlt;
+            `F3_BGEU: fused_brtaken = !fuse_brlt;
+            default:  fused_brtaken =  1'b0;
+          endcase
+        end
+      end else begin : g_fuse_cmp_off
+        assign fuse_breq = 1'b0;
+        assign fuse_brlt = 1'b0;
+        assign fused_brtaken = 1'b0;
+      end
+    endgenerate
+
+    assign e_fuse_taken = dx_fused && fused_brtaken;
 
     // Compare with what fetch saved
     assign mispredict = e_ctrl && (dx_pred_npc != e_npc);
@@ -751,11 +849,13 @@ module rv_core
         .AWIDTH(32),
         .DWIDTH(32),
         .OWIDTH(2),
-        .BASE_ADDR(`BASE_ADDR)
+        .BASE_ADDR(`BASE_ADDR),
+        .DUAL_INSN(F_MACRO_OP)
         ) memory1 (
         .clk(clk),
         .rst(reset),
         .pc_i(pc),
+        .pc2_i(pc + 32'd4),
         .addr_i(xm_alu_res),
         .data_i(mem_data),
         .funct3_i(xm_funct3),
@@ -763,6 +863,7 @@ module rv_core
         .memwren_i(mem_memwren),
         .insnen_i(insn_en),
         .insn_o(f_insn),
+        .insn2_o(f_insn2),
         .data_o(m_data_o)
     );
 
