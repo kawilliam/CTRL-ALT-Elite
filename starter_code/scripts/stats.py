@@ -58,6 +58,10 @@ def stages(args):
         extra.append("--synth")
     if args.fmax:
         extra.append("--fmax")
+    if args.fuse_v2 is not None:
+        extra += ["--fuse-v2", str(args.fuse_v2)]
+    if getattr(args, "suite", None):
+        extra += ["--suite", args.suite]
     if args.csv:
         extra += ["--csv", args.csv]
     return run("stage_sweep.py", extra, "stages: the feature ladder")
@@ -70,6 +74,10 @@ def main():
                     choices=["static", "cycles", "stages", "all"])
     ap.add_argument("files", nargs="*", help="objdump listings for 'static'")
     ap.add_argument("--synth", action="store_true")
+    ap.add_argument("--suite", default=None,
+                    help="all, grader, branch or macroop")
+    ap.add_argument("--fuse-v2", type=int, choices=(0, 1), default=None,
+                    help="1 both fusion shapes, 0 v1 rule only (stage 3)")
     ap.add_argument("--fmax", action="store_true",
                     help="also show fmax and MIPS (EA-machine numbers only)")
     ap.add_argument("--stages", help="e.g. '4 5 6'")

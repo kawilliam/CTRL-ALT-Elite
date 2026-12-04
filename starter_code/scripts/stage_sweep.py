@@ -32,6 +32,12 @@ def stage_label(stage):
     return f"{name} ({stage})" if name else f"stage {stage}"
 
 
+def stage_label_v(stage, fuse_v2):
+    """Same, plus the fusion rule when it matters."""
+    label = stage_label(stage)
+    return label if stage < 3 or fuse_v2 == 1 else label + " v1-rule"
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))          # <repo>/scripts
 REPO = os.path.dirname(HERE)                               # <repo>/starter_code
 BENCH = os.path.join(REPO, "code", "benchmarks")
@@ -63,9 +69,9 @@ def rebuild(stage):
         shutil.rmtree(d, ignore_errors=True)
 
 
-def run_one(stage, name, test_dir):
+def run_one(stage, name, test_dir, fuse_v2=1):
     cmd = ["make", "run", "-C", VERIF, "TEST_DIR=" + test_dir, "TEST=" + name,
-           "STAGE=" + str(stage)]
+           "STAGE=" + str(stage), "FUSE_V2=" + str(fuse_v2)]
     out = subprocess.run(cmd, capture_output=True, text=True).stdout
     m = CYCLE_RE.search(out)
     if not m:
@@ -79,10 +85,10 @@ def run_one(stage, name, test_dir):
             "passed": bool(PASS_RE.search(out))}
 
 
-def measure(stage, suite, keep_going):
+def measure(stage, suite, keep_going=False, fuse_v2=1):
     per, dead = {}, []
     for name, test_dir in suite:
-        r = run_one(stage, name, test_dir)
+        r = run_one(stage, name, test_dir, fuse_v2)
         if r is None:
             dead.append(name)
             print(f"    {name:18} no result")
@@ -131,6 +137,9 @@ def main():
                     help="show fmax and MIPS. They come from the laptop flow, "
                          "which has no buffering or wire loads, so they describe "
                          "path structure, not silicon; off by default.")
+    ap.add_argument("--fuse-v2", type=int, choices=(0, 1), default=1,
+                    help="1 fuses the mirrored addi+branch form, 0 uses the v1 "
+                         "rule only. Only reachable from CORE_STAGE 3.")
     ap.add_argument("--synth", action="store_true",
                     help="run scripts/synth_local.sh per stage first, so the "
                          "fmax and area columns are measured rather than stale")
@@ -166,7 +175,7 @@ def main():
         results[stage] = {}
         for label, suite in suites.items():
             print(f"  {label} ({len(suite)} tests)")
-            r = measure(stage, suite, args.keep_going)
+            r = measure(stage, suite, args.keep_going, args.fuse_v2)
             results[stage][label] = r
             if r["dead"] and not args.keep_going:
                 sys.exit(f"stage {stage} / {label}: {', '.join(r['dead'])} produced no result")
@@ -204,7 +213,7 @@ def main():
         for stage in args.stages:
             r = results[stage][label]
             if not r["per"]:
-                print(f"  {stage_label(stage):<26}{'--':>14}")
+                print(f"  {stage_label_v(stage, args.fuse_v2):<26}{'--':>14}")
                 continue
             cycles = sum(v["cycles"] for v in r["per"].values())
             insn = sum(v["insn"] for v in r["per"].values())
@@ -227,10 +236,10 @@ def main():
             # reader actually wants to compare between stages.
             mips_s = f"{float(fmax) / cpi:.1f}" if (fmax and cpi) else "--"
             if args.fmax:
-                print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
+                print(f"  {stage_label_v(stage, args.fuse_v2):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
                       f"{over:>9.1f}%{fmax_s:>10}{mips_s:>8}{area_s:>12}{corr:>10}")
             else:
-                print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
+                print(f"  {stage_label_v(stage, args.fuse_v2):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
                       f"{over:>9.1f}%{area_s:>12}{corr:>10}")
             if prev is not None and cycles > prev:
                 print(f"    WARNING: stage {stage} costs {cycles - prev} more cycles than the")

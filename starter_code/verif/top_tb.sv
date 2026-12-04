@@ -12,7 +12,8 @@
 
 
 module top_tb #(
-   parameter int CORE_STAGE = 5   // feature ladder, overridden with -GCORE_STAGE
+   parameter int CORE_STAGE = 3,  // feature ladder, overridden with -GCORE_STAGE
+   parameter bit FUSE_V2    = 1   // 1 both fusion shapes, 0 v1 rule only
 );
 
    logic clk = 0;
@@ -34,7 +35,8 @@ module top_tb #(
    rv_core #(
       .AWIDTH(AWIDTH),
       .DWIDTH(DWIDTH),
-      .CORE_STAGE(CORE_STAGE)
+      .CORE_STAGE(CORE_STAGE),
+      .FUSE_V2(FUSE_V2)
    ) hut (
       .clk(clk),
       .reset(rst),
