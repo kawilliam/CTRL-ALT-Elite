@@ -43,6 +43,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 VERIF = os.path.join(REPO, "verif")
+SYNTH_CSV = os.path.join(REPO, "synthesis", "fmax.csv")
 
 NUM = r"\s*:\s*([0-9.]+)"
 CYCLE_RE = re.compile(r"Total Cycles" + NUM)
@@ -100,6 +101,32 @@ def measure(stage, suite, keep_going):
     return {"per": per, "dead": dead}
 
 
+def load_synthesis(path):
+    """{stage: (area, cells, fmax_mhz, script)} from synthesis/fmax.csv.
+
+    Written by synthesis/fmax_sweep.sh, one row per (stage, script). The full
+    design row wins over the memory-blackboxed one for a given stage, because
+    that is the number a buildable core would have.
+    """
+    out = {}
+    if not os.path.exists(path):
+        return out
+    with open(path, newline="", encoding="utf-8") as fh:
+        for row in csv.DictReader(fh):
+            try:
+                stage = int(row["stage"])
+            except (KeyError, ValueError):
+                continue
+            script = row.get("script", "")
+            if stage in out and "nomem" in out[stage][3] and "nomem" not in script:
+                out[stage] = (row.get("area_um2", ""), row.get("cells", ""),
+                              row.get("fmax_mhz", ""), script)
+            elif stage not in out:
+                out[stage] = (row.get("area_um2", ""), row.get("cells", ""),
+                              row.get("fmax_mhz", ""), script)
+    return out
+
+
 def geomean(values):
     values = [v for v in values if v > 0]
     return math.exp(sum(math.log(v) for v in values) / len(values)) if values else 0.0
@@ -124,6 +151,11 @@ def main():
         if not s:
             sys.exit(f"no .x images found for suite '{name}'")
 
+    synth = load_synthesis(SYNTH_CSV)
+    if not synth:
+        print(f"note: no synthesis data at {os.path.relpath(SYNTH_CSV, REPO)};")
+        print("      fmax and area will show as '--' until")
+        print("      ./synthesis/fmax_sweep.sh has run for these stages.")
     results, base = {}, {}
     for stage in args.stages:
         print(f"\n=== STAGE {stage} ===")
@@ -144,7 +176,7 @@ def main():
     for label in suites:
         print(f"\n  {label}")
         print(f"  {'stage':6}{'total cycles':>14}{'geomean speedup':>18}"
-              f"{'overhead':>12}{'correct':>14}")
+              f"{'overhead':>12}{'fmax MHz':>10}{'area um2':>12}{'correct':>12}")
         prev = None
         for stage in args.stages:
             r = results[stage][label]
@@ -160,7 +192,14 @@ def main():
             corr = f"{sum(v['passed'] for v in r['per'].values())}/{len(r['per'])}"
             if r["dead"]:
                 corr += f" ({len(r['dead'])} dead)"
-            print(f"  {stage:<6}{cycles:>14}{speed:>17.3f}x{over:>11.1f}%{corr:>14}")
+            if stage in synth:
+                area, _cells, fmax, _script = synth[stage]
+                fmax_s = f"{float(fmax):.1f}" if fmax else "--"
+                area_s = f"{float(area):.0f}" if area else "--"
+            else:
+                fmax_s = area_s = "--"
+            print(f"  {stage:<6}{cycles:>14}{speed:>17.3f}x{over:>11.1f}%"
+                  f"{fmax_s:>10}{area_s:>12}{corr:>12}")
             if prev is not None and cycles > prev:
                 print(f"    WARNING: stage {stage} costs {cycles - prev} more cycles than the")
                 print(f"    stage below it. Each stage is a superset, so this is either a")

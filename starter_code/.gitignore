@@ -8,3 +8,9 @@ docs/*.out
 docs/*.toc
 *.vcd
 obj_dir_*/
+synthesis/fmax.csv
+synth.v
+synth.json
+synth_nomem.v
+synth_nomem.json
+synthesis/yosys.log
