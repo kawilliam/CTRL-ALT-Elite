@@ -13,6 +13,9 @@
 // Default stage for elaboration. Simulation overrides the parameter with
 // -GCORE_STAGE (see verif/Makefile); synthesis has no -G, so it sets this
 // macro instead (synthesis/fmax_sweep.sh does it for you).
+`ifndef FUSE_V2_DEFAULT
+  `define FUSE_V2_DEFAULT 1
+`endif
 `ifndef CORE_STAGE_DEFAULT
   `define CORE_STAGE_DEFAULT 5
 `endif
@@ -26,7 +29,8 @@ module rv_core
   //   0 bare pipeline            3 + early resolution
   //   1 + pre-decoder            4 + load-use forwarding
   //   2 + BHT/BTB                5 + jalr in decode (shipped)
-  parameter int CORE_STAGE = `CORE_STAGE_DEFAULT
+  parameter int CORE_STAGE = `CORE_STAGE_DEFAULT,
+  parameter bit FUSE_V2    = `FUSE_V2_DEFAULT
 )(
   input logic clk,
   input logic reset,
@@ -193,29 +197,40 @@ module rv_core
     assign is_insn_en = ~(flush | flush_d);
 
     // ======================================================================
-    // Feature ladder. Every stage is a strict superset of the one below it,
-    // so CORE_STAGE = N reproduces the build that was measured for stage N.
-    //   baseline (0)              branch prediction (3)
-    //   load-use fix (1)          early resolution (4)
-    //   pre-decoder (2)           return-address stack (5)
+    // Four configurations, each a strict superset of the one below it.
     //
-    // Each rung is named for what it adds. The load-use fix is a datapath
-    // repair rather than a control-flow feature, so it sits first.
-    // Each feature is a named generate block, so the disabled configuration
-    // produces no logic at all and the hierarchy shows what is active.
+    //   baseline (0)                       bare 5-stage pipeline
+    //   predictor + RAS (1)                BHT, BTB, pre-decoder and return stack
+    //   early resolution + load fix (2)    branches/jalr resolve in D; load-use
+    //                                        forwarding with the narrow interlock
+    //   macro-op fusion (3)                + addi+branch pairs fused in fetch
+    //
+    // Fusion sits last because the pair resolves in X and needs the D-stage
+    // redirect path to coexist with it; before early resolution existed that was
+    // the only path, and the two together are what the implementation was
+    // validated against.
+    //
+    // Fusion has two accepted shapes. FUSE_V2 selects the mirrored form, where
+    // the addi result is the branch's second operand instead of its first:
+    //   FUSE_V2=1  both shapes fuse   (default)
+    //   FUSE_V2=0  v1 rule only, the mirrored form does not fuse
+    // Set it with -GFUSE_V2=0, or `define FUSE_V2_DEFAULT 1.
+    //
+    // Every feature is a named generate block, so a disabled one produces no
+    // logic and the hierarchy shows what is active.
     // ======================================================================
-    localparam bit F_LOAD_FWD  = (CORE_STAGE >= 1);  // g_load_fwd
-    localparam bit F_PREDECODE = (CORE_STAGE >= 2);  // g_predecode
-    localparam bit F_PREDICT   = (CORE_STAGE >= 3);  // g_predict
-    localparam bit F_EARLY_RES = (CORE_STAGE >= 4);  // g_early_res
-    localparam bit F_RAS       = (CORE_STAGE >= 5);  // g_ras
+    localparam bit F_PREDECODE = (CORE_STAGE >= 1);  // part of g_predict
+    localparam bit F_PREDICT   = (CORE_STAGE >= 1);  // g_predict
+    localparam bit F_RAS       = (CORE_STAGE >= 1);  // g_ras
+    localparam bit F_EARLY_RES = (CORE_STAGE >= 2);  // g_early_res
+    localparam bit F_LOAD_FWD  = (CORE_STAGE >= 2);  // g_load_fwd
+    localparam bit F_MACRO_OP  = (CORE_STAGE >= 3);  // g_macro_op
 
     // jalr resolves in decode as part of early resolution: both are "finish the
     // control transfer in D instead of X", and keeping them apart made a rung
     // that changed one instruction class by 1.7%.
     localparam bit F_JALR_D    = F_EARLY_RES;        // part of g_early_res
 
-    localparam bit F_MACRO_OP  = (CORE_STAGE >= 6);  // g_macro_op
     wire fuse_on = F_MACRO_OP & fuse_found & fuse_stride8;
 
     localparam bit BTB_ENABLE = 1'b1;   // probe mask: 0 disables target prediction for jalr
@@ -330,7 +345,8 @@ module rv_core
       if (F_MACRO_OP) begin : g_macro_op
         fuse_detect #(
             .AWIDTH(32),
-            .DWIDTH(32)
+            .DWIDTH(32),
+            .V2(FUSE_V2)
         ) fuse_detect1 (
           .insn_a_i   (f_insn),
           .insn_b_i   (f_insn2),
@@ -747,7 +763,7 @@ module rv_core
         // not taken must still be checked, or fetch stays on the wrong path.
         // J_TYPE is listed explicitly: with the pre-decoder disabled, jal has no
         // other redirect path, and nothing else sets e_pcsel for it.
-        assign e_ctrl = (dx_opcode == `B_TYPE) || (dx_opcode == `J_TYPE) || e_pcsel;
+        assign e_ctrl = (dx_opcode == `B_TYPE) || (dx_opcode == `J_TYPE) || e_pcsel || dx_fused;
       end
     endgenerate
 
@@ -764,8 +780,9 @@ module rv_core
       end else begin : g_npc_x
         // Stages 0-2 also resolve branches and jal here, so a not-taken branch
         // must still fall through to pc+4 while jal takes the ALU target.
-        assign e_npc = (e_brtaken || e_pcsel || (dx_opcode == `J_TYPE))
-                       ? e_res : (dx_pc + 32'd4);
+        assign e_npc = (e_fuse_taken) ? dx_br_target
+                     : (e_brtaken || e_pcsel || (dx_opcode == `J_TYPE))
+                       ? e_res : dx_pc + (dx_fused ? 32'd8 : 32'd4);
       end
     endgenerate
 

@@ -6,9 +6,8 @@ way they are.
 | folder | contents | how it is measured |
 |---|---|---|
 | `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `scripts/stage_sweep.py` |
-| `branch_tests/` | four tests for the branch features: three that improve, one with no branches | pre-decoder (2) → early resolution (4) |
-| `ras_tests/` | four tests for the return-address stack: three that improve, one with no calls | early resolution (4) → return-address stack (5) |
-| `macro_op_tests/` | four tests written for the fusion pattern; they show why fusion was rejected | `scripts/stats.py static` |
+| `branch_tests/` | eight tests: four for the branch features, four for the return stack | predictor + RAS (1) → early resolution (3) |
+| `macro_op_tests/` | four tests written for the fusion pattern | macro-op fusion (2) |
 
 ## Building
 
@@ -42,5 +41,5 @@ make run -C verif/ TEST_DIR=benchmarks/ras_tests TEST=two_call_sites STAGE=6
 make run-all -C verif/ TEST_DIR=benchmarks/ras_tests
 ```
 
-`STAGE=0..5` selects the core configuration; see `CORE_STAGE` in
+`STAGE=0..3` selects the core configuration; see `CORE_STAGE` in
 `code/rv_core.sv`. Stage 6 is the default.

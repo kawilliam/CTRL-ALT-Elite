@@ -39,8 +39,8 @@ def load_rows(path):
     return rows
 
 
-GROUPS = {"graded": "grader_tests", "branch": "branch_tests",
-          "macro_op": "macro_op_tests", "ras": "ras_tests"}
+GROUPS = {"graded": "grader_tests", "branch_ras": "branch_tests",
+          "macro_op": "macro_op_tests"}
 
 
 def classify(name):

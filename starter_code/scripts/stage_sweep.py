@@ -21,12 +21,9 @@ import sys
 
 STAGE_NAMES = {
     0: "baseline",
-    1: "load-use fix",
-    2: "pre-decoder",
-    3: "branch prediction",
-    4: "early resolution",
-    5: "return-address stack",
-    6: "macro-op fusion",
+    1: "predictor + RAS",
+    2: "early resolution + load fix",
+    3: "macro-op fusion",
 }
 
 def stage_label(stage):
@@ -127,7 +124,7 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 6])
     ap.add_argument("--suite", default="all",
-                    choices=["all", "grader", "branch", "ras", "macroop"])
+                    choices=["all", "grader", "branch", "macroop"])
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")
     ap.add_argument("--fmax", action="store_true",
@@ -140,7 +137,7 @@ def main():
     args = ap.parse_args()
 
     FOLDERS = {"grader": "grader_tests", "branch": "branch_tests",
-               "ras": "ras_tests", "macroop": "macro_op_tests"}
+               "macroop": "macro_op_tests"}
     suites = {}
     for label, sub in FOLDERS.items():
         if args.suite in ("all", label):

@@ -18,7 +18,10 @@
 
 module fuse_detect #(
     parameter int AWIDTH = 32,
-    parameter int DWIDTH = 32
+    parameter int DWIDTH = 32,
+    // 1: also fuse the mirrored form, where the addi's result is the branch's
+    // second operand. 0: v1 rule only (branch.rs1 == addi.rd).
+    parameter bit V2 = 1'b1
 ) (
     // input
     input  logic [DWIDTH-1:0] insn_a_i,
@@ -73,7 +76,7 @@ module fuse_detect #(
                     && (opcode_b == `B_TYPE)
                     && (funct3_b != 3'b010)
                     && (funct3_b != 3'b011)
-                    && (rs1_match || rs2_match);
+                    && (rs1_match || (V2 && rs2_match));
     assign stride8_o = fused_o;
     // rs1_match wins when both match (beq x5,x5), so the both-match row has one answer
     assign rs2_o = fused_o ? (rs1_match ? rs2_b : rs1_b) : 5'd0;
