@@ -64,7 +64,8 @@ PY
 
 SRCS="rv_core.sv pre_decode.sv bht.sv btb.sv ras.sv branch_control.sv decode.sv alu.sv \
 fetch.sv igen.sv main_memory.sv memory.sv memory_controller.sv control.sv register_file.sv \
-stall_flush_logic.sv writeback.sv dx_reg.sv fd_reg.sv mwb_reg.sv xm_reg.sv"
+stall_flush_logic.sv writeback.sv dx_reg.sv fd_reg.sv mwb_reg.sv xm_reg.sv \
+fuse_detect.sv main_memory_dual.sv"
 
 cat > "$WORK/synth.ys" <<YS
 verilog_defaults -add -I.

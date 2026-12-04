@@ -26,6 +26,7 @@ STAGE_NAMES = {
     3: "branch prediction",
     4: "early resolution",
     5: "return-address stack",
+    6: "macro-op fusion",
 }
 
 def stage_label(stage):
@@ -129,6 +130,10 @@ def main():
                     choices=["all", "grader", "branch", "ras", "macroop"])
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")
+    ap.add_argument("--fmax", action="store_true",
+                    help="show fmax and MIPS. They come from the laptop flow, "
+                         "which has no buffering or wire loads, so they describe "
+                         "path structure, not silicon; off by default.")
     ap.add_argument("--synth", action="store_true",
                     help="run scripts/synth_local.sh per stage first, so the "
                          "fmax and area columns are measured rather than stale")
@@ -181,10 +186,23 @@ def main():
         print("      (or --synth) has run for these stages.")
 
     print("\nSUMMARY")
+    print("  CPI = cycles / instructions.")
+    if args.fmax:
+        print("  MIPS = fmax / CPI, instructions per second in millions. Both this")
+        print("  and fmax come from the laptop flow -- no buffering, no wire")
+        print("  loads -- so they rank path structure, not silicon. Use librelane")
+        print("  on an EA machine for a frequency worth quoting.")
+    else:
+        print("  fmax and MIPS are hidden: this flow cannot measure frequency.")
+        print("  Pass --fmax to see the structural numbers anyway.")
     for label in suites:
         print(f"\n  {label}")
-        print(f"  {'stage':<26}{'total cycles':>14}{'geomean speedup':>18}"
-              f"{'overhead':>12}{'fmax MHz':>10}{'area um2':>12}{'correct':>12}")
+        if args.fmax:
+            print(f"  {'stage':<26}{'total cycles':>14}{'speedup':>10}{'CPI':>7}"
+                  f"{'overhead':>10}{'fmax MHz':>10}{'MIPS':>8}{'area um2':>12}{'correct':>10}")
+        else:
+            print(f"  {'stage':<26}{'total cycles':>14}{'speedup':>10}{'CPI':>7}"
+                  f"{'overhead':>10}{'area um2':>12}{'correct':>10}")
         prev = None
         for stage in args.stages:
             r = results[stage][label]
@@ -206,8 +224,17 @@ def main():
                 area_s = f"{float(area):.0f}" if area else "--"
             else:
                 fmax_s = area_s = "--"
-            print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>17.3f}x{over:>11.1f}%"
-                  f"{fmax_s:>10}{area_s:>12}{corr:>12}")
+            cpi = cycles / insn if insn else 0.0
+            # Instructions per second: the one number that combines both. A
+            # lower CPI and a higher clock both raise it, which is what a
+            # reader actually wants to compare between stages.
+            mips_s = f"{float(fmax) / cpi:.1f}" if (fmax and cpi) else "--"
+            if args.fmax:
+                print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
+                      f"{over:>9.1f}%{fmax_s:>10}{mips_s:>8}{area_s:>12}{corr:>10}")
+            else:
+                print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>9.3f}x{cpi:>7.2f}"
+                      f"{over:>9.1f}%{area_s:>12}{corr:>10}")
             if prev is not None and cycles > prev:
                 print(f"    WARNING: stage {stage} costs {cycles - prev} more cycles than the")
                 print(f"    stage below it. Each stage is a superset, so this is either a")
