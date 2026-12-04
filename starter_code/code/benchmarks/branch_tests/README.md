@@ -16,8 +16,8 @@ Measured cycles across the ladder (`--stages 1 2 3`):
 |---|---|---|---|
 | predictable_loop | 377 | 305 | 302 |
 | alternating | 376 | 344 | 321 |
-| many_branches | 466 | 414 | 411 |
-| no_branches | 60 | 60 | 60 |
+| many_branches | 406 | 354 | 351 |
+| no_branches | 49 | 49 | 49 |
 
 Prediction is worth the most on `predictable_loop` (19%); early resolution is
 worth the most on `alternating` (7%), exactly as the mechanism predicts. The

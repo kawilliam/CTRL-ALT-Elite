@@ -10,9 +10,9 @@ return-address stack does. Rebuild with `make bench-build`.
 | `nested_calls.c` | the same callee called directly and through a wrapper | nesting with a shared callee, again two targets for one return |
 | `no_calls.c` | a loop with no calls | worst case: nothing to push |
 
-Measured cycles (`--stages 5 6`):
+Measured cycles (`--stages 3 4`):
 
-| test | s5 no RAS | s6 RAS | change |
+| test | s4 no RAS | s4 RAS | change |
 |---|---|---|---|
 | single_call_site | 246 | 245 | −0.4% |
 | two_call_sites | 458 | 436 | −4.8% |

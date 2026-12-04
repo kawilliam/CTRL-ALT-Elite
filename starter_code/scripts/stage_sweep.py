@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Measure every CORE_STAGE on the same suite.
 
-    0 bare pipeline        3 + early resolution      6 + return-address stack
-    1 + pre-decoder        4 + load-use forwarding
-    2 + BHT/BTB            5 + jalr in decode
+    0 baseline   1 + pre-decoder   2 + BHT/BTB   3 + early resolution   4 + RAS
 
-  python3 scripts/stage_sweep.py [--stages 4 5 6] [--suite all|grader|branch|ras|macroop]
+  python3 scripts/stage_sweep.py [--stages 2 3 4] [--suite all|grader|branch|ras|macroop]
                                  [--synth] [--keep-going] [--csv PATH]
 """
 

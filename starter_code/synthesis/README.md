@@ -15,7 +15,7 @@ of the core, so its cost belongs in the number. An earlier version of this flow
 blackboxed it to measure "the pipeline only"; that path is gone, because a
 frequency for a core without its memory is not a frequency anyone can use.
 
-Measured with the memory included (stage 6): 675,540 um^2, of which 292,564 is
+Measured with the memory included (stage 4): 675,540 um^2, of which 292,564 is
 the rest of the core -- the array is 57% of the design.
 
 ## Area on a laptop, without librelane
@@ -33,7 +33,7 @@ It answers *area*, not frequency. Two things make it work locally:
 - `sta` in yosys 0.71 takes no options and reports no paths, and OpenSTA has no
   Homebrew formula, so there is **no fmax** from this path.
 
-Measured this way (full design, 256-word memory, stage 6):
+Measured this way (full design, 256-word memory, stage 4):
 
 | stage | feature added | area (um^2) |
 |---|---|---|
@@ -72,8 +72,8 @@ It prints `RESULT worst_slack_ns` / `period_min_ns` / `fmax_mhz` plus the full
 
 ### Read the number with suspicion
 
-Measured this way the design reports 17.8 MHz (stage 6, memory included) and
-25.5 MHz (stage 5), but the worst path starts with a **34 ns clock-to-Q on one
+Measured this way the design reports 17.8 MHz (stage 4, memory included) and
+25.5 MHz (stage 4), but the worst path starts with a **34 ns clock-to-Q on one
 flop** followed by a **10 ns single gate**. Neither exists in sky130; both are
 fanout/load artifacts, because yosys does not buffer for fanout and OpenSTA has
 no wire-load model here. The path *structure* is meaningful -- it is the

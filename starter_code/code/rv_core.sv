@@ -14,7 +14,7 @@
 // -GCORE_STAGE (see verif/Makefile); synthesis has no -G, so it sets this
 // macro instead (synthesis/fmax_sweep.sh does it for you).
 `ifndef CORE_STAGE_DEFAULT
-  `define CORE_STAGE_DEFAULT 6
+  `define CORE_STAGE_DEFAULT 4
 `endif
 
 module rv_core
@@ -169,18 +169,26 @@ module rv_core
     // ======================================================================
     // Feature ladder. Every stage is a strict superset of the one below it,
     // so CORE_STAGE = N reproduces the build that was measured for stage N.
-    //   0 bare pipeline   3 + early resolution   5 + jalr in decode
-    //   1 + pre-decoder   4 + load-use fwd       6 + return-address stack
+    //   0 baseline pipeline   3 + early resolution (branches and jalr)
+    //   1 + pre-decoder       4 + return-address stack
     //   2 + BHT/BTB
+    //
+    // The baseline already forwards from the ALU and from a load in M, and its
+    // interlock only stalls when a branch or jalr needs the loaded value in D.
+    // Those complete the datapath rather than adding a control-flow feature, so
+    // they are not a rung: every stage below has them.
     // Each feature is a named generate block, so the disabled configuration
     // produces no logic at all and the hierarchy shows what is active.
     // ======================================================================
     localparam bit F_PREDECODE = (CORE_STAGE >= 1);  // g_predecode
     localparam bit F_PREDICT   = (CORE_STAGE >= 2);  // g_predict
     localparam bit F_EARLY_RES = (CORE_STAGE >= 3);  // g_early_res
-    localparam bit F_LOAD_FWD  = (CORE_STAGE >= 4);  // g_load_fwd
-    localparam bit F_JALR_D    = (CORE_STAGE >= 5);  // part of g_early_res
-    localparam bit F_RAS       = (CORE_STAGE >= 6);  // g_ras
+    localparam bit F_RAS       = (CORE_STAGE >= 4);  // g_ras
+
+    // jalr resolves in decode as part of early resolution: both are "finish the
+    // control transfer in D instead of X", and keeping them apart made a rung
+    // that changed one instruction class by 1.7%.
+    localparam bit F_JALR_D    = F_EARLY_RES;        // part of g_early_res
 
     localparam int RAS_DEPTH    = 8;
     localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
@@ -604,19 +612,9 @@ module rv_core
     // A load in M supplies its data straight from the memory output: xm_wdata has
     // no memory-data case, and that omission is the only reason the load-use stall
     // exists. The memory is combinational, so m_data_o is valid in M.
-    wire [31:0] m_fwd_data;
-    generate
-      if (F_LOAD_FWD) begin : g_load_fwd
-        assign m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
-        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
-        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
-      end else begin : g_no_load_fwd
-        // A load supplies no forwardable data in M, so it waits for writeback.
-        assign m_fwd_data = xm_wdata;
-        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1) && !`X_M[`MEMREN];
-        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2) && !`X_M[`MEMREN];
-      end
-    endgenerate
+    wire [31:0] m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
+    assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
+    assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
 
     assign wx_rs1 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs1);
     assign wx_rs2 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs2);
@@ -810,20 +808,12 @@ module rv_core
     // D_X=ctrl_reg[0], X_M=ctrl_reg[1], M_W=ctrl_reg[2]
 
     // --------- Hazards ---------- //
-    // A load-use pair now stalls only when the consumer needs the value in D, i.e.
-    // a branch or jalr being compared there. Every other consumer forwards from M
-    // via m_fwd_data and no longer waits a cycle.
-    generate
-      if (F_LOAD_FWD) begin : g_haz_narrow
-        wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
-        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
-                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
-      end else begin : g_haz_stall
-        // Stages 0-3: any load-use pair stalls one cycle.
-        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0)
-                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2 && d_opcode != `S_TYPE));
-      end
-    endgenerate
+    // A load-use pair stalls only when the consumer needs the value in D, i.e. a
+    // branch or jalr being compared there. Every other consumer forwards from M
+    // via m_fwd_data and does not wait.
+    wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
+    assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
+                         && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
     // wire hazard_x = `D_X[`REGWREN] && (dx_rd != 5'd0) && ((dx_rd == d_rs1) || (dx_rd == d_rs2));
     // wire hazard_m = `X_M[`REGWREN] && (xm_rd != 5'd0) && ((xm_rd == d_rs1) || (xm_rd == d_rs2));
     // wire hazard_w = `M_W[`REGWREN] && (mw_rd != 5'd0) && ((mw_rd == d_rs1) || (mw_rd == d_rs2));

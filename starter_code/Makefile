@@ -6,7 +6,7 @@
 #   make test                  the 69-test suite
 #   make stats                 every statistic, in one report
 #   make measure               suite + cycles, CPI, overhead, geomean per suite
-#   make synth STAGE=6         area (and fmax when docker is available)
+#   make synth STAGE=4         area (and fmax when docker is available)
 #   make stages STAGES=4,5,6   the whole ladder: cycles and area/fmax per stage
 #   make everything            test + measure + ladder with synthesis
 
