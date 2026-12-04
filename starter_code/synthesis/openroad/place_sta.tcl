@@ -17,6 +17,13 @@ set netlist $::env(NETLIST)
 set period  $::env(PERIOD)
 set top     $::env(TOP)
 
+# Placement needs cell geometry, so the LEF files are not optional: a liberty
+# gives timing, a LEF gives the pins and the site, and initialize_floorplan
+# refuses to run without both.
+foreach lef [split $::env(LEFS) " "] {
+    if {[file exists $lef]} { read_lef $lef }
+}
+
 read_liberty $lib
 read_verilog $netlist
 link_design $top
