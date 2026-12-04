@@ -5,8 +5,10 @@ Reads verif/_results.txt (the harness appends one row per test per run), keeps
 the most recent result for each test, and groups tests by which directory holds
 their memory image:
 
-  instructor   code/benchmarks/professor/<name>.x   -- the graded workloads
-  local        code/benchmarks/<name>.x             -- kernels written here
+  graded      code/benchmarks/grader_tests/<name>.x   -- the graded workloads
+  branch      code/benchmarks/branch_tests/<name>.x   -- branch-feature cases
+  macro_op    code/benchmarks/macro_op_tests/<name>.x -- fusion cases
+  ras         code/benchmarks/ras_tests/<name>.x      -- RAS cases
   directed     neither                              -- rv32ui / pipeline tests
 
 Reported per group:
@@ -57,9 +59,15 @@ def load_rows(path):
     return rows
 
 
+GROUPS = {"graded": "grader_tests", "branch": "branch_tests",
+          "macro_op": "macro_op_tests", "ras": "ras_tests"}
+
+
 def classify(name):
-    if os.path.exists(os.path.join(HERE, "professor", name + ".x")):
-        return "instructor"
+    for label, sub in GROUPS.items():
+        if os.path.exists(os.path.join(HERE, sub, name + ".x")):
+            return label
+    return "directed"
     if os.path.exists(os.path.join(HERE, name + ".x")):
         return "local"
     return "directed"
@@ -105,36 +113,33 @@ def main():
     args = ap.parse_args()
 
     raw = load_rows(args.results)
-    groups = {"instructor": [], "local": [], "directed": []}
+    groups = {k: [] for k in GROUPS}
+    groups["directed"] = []
     for name, (cycles, stalls, cpi) in raw.items():
         groups[classify(name)].append(
             (name, cycles, round(cycles / cpi), stalls, cpi))
 
     print(f"source: {os.path.relpath(args.results, REPO)}")
     summaries = {}
-    for key, title in (("instructor", "INSTRUCTOR PROGRAMS (graded workloads)"),
-                       ("local", "OUR KERNELS")):
+    for key, title in (("graded", "GRADER TESTS (the graded workloads)"),
+                       ("branch", "BRANCH TESTS"),
+                       ("macro_op", "MACRO-OP TESTS"),
+                       ("ras", "RAS TESTS")):
         if groups[key]:
             summaries[key] = report(title, groups[key])
     if groups["directed"] and (args.all or not summaries):
         report("DIRECTED TESTS", groups["directed"])
 
-    if "instructor" in summaries and "local" in summaries:
-        i, l = summaries["instructor"], summaries["local"]
+    if len(summaries) > 1:
         print("\nCOMPARISON")
-        print(f"  {'':24}{'instructor':>12}{'ours':>12}")
-        for label, key, fmt in (("tests", "n", "{:d}"),
-                                ("total cycles", "cycles", "{:d}"),
-                                ("total instructions", "insn", "{:d}"),
-                                ("aggregate CPI", "agg", "{:.3f}"),
-                                ("mean CPI", "mean", "{:.3f}"),
-                                ("geomean CPI", "gmean", "{:.3f}"),
-                                ("overhead cycles", "over", "{:d}"),
-                                ("overhead share (%)", "over_pct", "{:.1f}"),
-                                ("mean length (cycles)", "len", "{:.0f}")):
-            print(f"  {label:24}{fmt.format(i[key]):>12}{fmt.format(l[key]):>12}")
-        print(f"\n  our kernels run {i['len'] / l['len']:.1f}x shorter on average, which inflates")
-        print(f"  their CPI: the 4-cycle fill is amortised over fewer instructions.")
+        print(f"  {'group':10}{'tests':>7}{'cycles':>9}{'insn':>8}{'CPI':>7}"
+              f"{'mean CPI':>10}{'overhead':>10}")
+        for key in GROUPS:
+            if key not in summaries:
+                continue
+            r = summaries[key]
+            print(f"  {key:10}{r['n']:>7}{r['cycles']:>9}{r['insn']:>8}"
+                  f"{r['agg']:>7.2f}{r['mean']:>10.3f}{r['over_pct']:>9.1f}%")
 
     if args.csv:
         with open(args.csv, "w", newline="", encoding="utf-8") as fh:

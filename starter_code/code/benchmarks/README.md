@@ -1,5 +1,23 @@
 # Benchmarks
 
+Four folders. Everything except `grader_tests` is compiled from C with
+`riscv64-elf-gcc -O2`; rebuild the images with:
+
+    make bench-build -C verif/
+
+| folder | what is in it | measured how |
+|---|---|---|
+| `grader_tests/` | the ten graded programs, provided by the instructor, with their C source, assembly and disassembly | `make stages` |
+| `branch_tests/` | four tests isolating the branch features: three that improve, one with no branches | stages 1 → 3 |
+| `ras_tests/` | four tests isolating the return-address stack: three that improve, one with no calls | stages 5 → 6 |
+| `macro_op_tests/` | four tests written for the fusion pattern; they document why fusion was rejected | `objdump_analysis.py` |
+
+Each folder has its own README with the numbers and the reason for the worst
+case. The rest of this file is the original hand-written kernel notes, kept
+because the measurements in the report were made with them.
+
+# Benchmarks
+
 These live under `code/` because only the `code/` folder is submitted. The harness
 reaches them through the symlink `verif/tests/benchmarks`, which is why
 `make sim -C verif/ TEST_DIR=benchmarks` still works.

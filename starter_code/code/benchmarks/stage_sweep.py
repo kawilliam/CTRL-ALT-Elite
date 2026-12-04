@@ -136,7 +136,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 6])
-    ap.add_argument("--suite", choices=["both", "kernels", "instructor"], default="both")
+    ap.add_argument("--suite", default="all",
+                    choices=["all", "grader", "branch", "ras", "macroop"])
     ap.add_argument("--keep-going", action="store_true")
     ap.add_argument("--csv", help="write one row per (stage, suite, program)")
     ap.add_argument("--synth", action="store_true",
@@ -144,12 +145,12 @@ def main():
                          "fmax and area columns are measured rather than stale")
     args = ap.parse_args()
 
+    FOLDERS = {"grader": "grader_tests", "branch": "branch_tests",
+               "ras": "ras_tests", "macroop": "macro_op_tests"}
     suites = {}
-    if args.suite in ("both", "kernels"):
-        suites["kernels"] = discover(HERE, "benchmarks")
-    if args.suite in ("both", "instructor"):
-        suites["instructor"] = discover(os.path.join(HERE, "professor"),
-                                        "benchmarks/professor")
+    for label, sub in FOLDERS.items():
+        if args.suite in ("all", label):
+            suites[label] = discover(os.path.join(HERE, sub), "benchmarks/" + sub)
     for name, s in suites.items():
         if not s:
             sys.exit(f"no .x images found for suite '{name}'")

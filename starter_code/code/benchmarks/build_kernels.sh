@@ -1,6 +1,7 @@
 #!/bin/bash
-# Assemble every kernel .txt into a memory image .x, using the real RISC-V
-# toolchain rather than a hand-written assembler.
+# Build every benchmark into a memory image .x with the real RISC-V toolchain:
+#   *.txt  assembled with riscv64-elf-as
+#   *.c    compiled with riscv64-elf-gcc -O2, freestanding, entry = main
 #
 #   ./code/benchmarks/build_kernels.sh [file.txt ...]
 #
@@ -32,14 +33,28 @@ for tool in riscv64-elf-as riscv64-elf-ld riscv64-elf-objcopy; do
 done
 
 files=("$@")
-[ ${#files[@]} -eq 0 ] && files=("$DIR"/*.txt)
+if [ ${#files[@]} -eq 0 ]; then
+    files=("$DIR"/*.txt "$DIR"/*_tests/*.txt "$DIR"/*_tests/*.c)
+fi
 
 for src in "${files[@]}"; do
-    stem="${src%.txt}"
-    riscv64-elf-as -march=rv32i -mabi=ilp32 -o "$stem.o" "$src"
-    riscv64-elf-ld -m elf32lriscv -T "$LD_SCRIPT" -o "$stem.elf" "$stem.o"
+    [ -f "$src" ] || continue
+    stem="${src%.*}"
+    case "$src" in
+        *.c)
+            riscv64-elf-gcc -march=rv32i -mabi=ilp32 -O2 -ffreestanding \
+                -nostdlib -nostartfiles -fno-builtin \
+                -I"$(dirname "$src")" -I"$DIR" \
+                -T "$LD_SCRIPT" -e main -Wl,--build-id=none \
+                -o "$stem.elf" "$src"
+            ;;
+        *.txt)
+            riscv64-elf-as -march=rv32i -mabi=ilp32 -o "$stem.o" "$src"
+            riscv64-elf-ld -m elf32lriscv -T "$LD_SCRIPT" -o "$stem.elf" "$stem.o"
+            ;;
+    esac
     riscv64-elf-objcopy -O binary "$stem.elf" "$stem.bin"
     hexify "$stem.bin" "$stem.x"
-    rm -f "$stem.o" "$stem.elf" "$stem.bin"
-    echo "wrote $(basename "$stem").x ($(wc -l < "$stem.x" | tr -d ' ') words)"
+    rm -f "$stem.o" "$stem.bin"
+    printf "%-28s %4s words\n" "$(basename "$stem").x" "$(wc -l < "$stem.x" | tr -d ' ')"
 done
