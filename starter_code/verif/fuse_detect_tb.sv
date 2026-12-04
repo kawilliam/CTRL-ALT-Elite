@@ -12,7 +12,8 @@
   `define RESET_CYCLES 2
 `endif
 
-// Golden-model testbench for fuse_detect (Experiment 4, v1 rule).
+// Golden-model testbench for fuse_detect, v1 rule: the pair fuses when the
+// branch tests the addi's destination as its first operand (rs1 == addi.rd).
 //
 // The DUT is purely combinational: it packs two adjacent words or it does not.
 // It never sees a register *value*, so no row here asserts taken / not-taken --
