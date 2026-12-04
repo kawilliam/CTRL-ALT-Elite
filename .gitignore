@@ -7,3 +7,6 @@ starter_code/verif/Sim/
 starter_code/verif/_results.txt
 starter_code/verif/sim_out.tmp
 *.vcd
+
+# local agent instructions, not part of the project
+AGENTS.md
