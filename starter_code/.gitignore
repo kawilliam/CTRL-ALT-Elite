@@ -14,3 +14,6 @@ synth.json
 synth_nomem.v
 synth_nomem.json
 synthesis/yosys.log
+.DS_Store
+out.txt
+*_results.txt
