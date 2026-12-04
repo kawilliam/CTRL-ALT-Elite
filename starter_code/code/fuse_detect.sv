@@ -1,17 +1,16 @@
-// NOT INSTANTIATED. Macro-op fusion was measured on the graded programs and
-// rejected (docs/experiments.md, Experiment 4). The module is kept for two
-// reasons: its testbench is still part of the regression, and the measurement
-// is reproducible from the sources. Nothing in rv_core.sv references it.
-// fuse_detect -- STUB. All outputs tied low.
+// fuse_detect -- STUB. All outputs tied low. NOT INSTANTIATED.
 //
-// This exists only to give the golden-model testbench something to fail against:
-// the accept rows must fail while every reject row passes, which proves the TB
-// distinguishes fused from not-fused instead of passing vacuously.
+// Macro-op fusion was measured on the graded programs and rejected: adjacent
+// addi+branch pairs cover 0.6-8.5% of their instructions, against 25.6% in the
+// hand-written kernels the idea came from.
 //
-// Replace the body with the v1 implementation from the contract in
-// docs/experiments.md (Experiment 4). Ports are fixed by the contract and must
-// not change: every variant branch shares this interface so the same TB runs
-// unmodified on all of them.
+// Kept only so fuse_detect_tb.sv has something to fail against: its accept rows
+// must fail while every reject row passes, which proves the testbench tells
+// fused from not-fused instead of passing vacuously. Nothing in rv_core.sv
+// references this module.
+//
+// Any implementation must keep these ports: every variant shares the interface,
+// so the same testbench runs on all of them unmodified.
 `include "constants.svh"
 
 module fuse_detect #(
