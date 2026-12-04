@@ -4,7 +4,8 @@ This is the starter code for YorkU's EECS 4201 course project that progressively
 SystemVerilog is the hardware descriptive language (HDL) used to implement the core.
 
 ## Project structure
-There are three main directories: `code`, `verif` and `synthesis`.
+Four directories carry the project: `code` (the design), `verif` (the harness),
+`synthesis` (the flow and its library) and `scripts` (everything you run).
 The `code` directory houses the main hardware logic design, the `verif` holds the build scripts and sample tests to verify and simulate your design, and the `synthesis` holds the synthesis scripts and cell library.
 
 ## Code structure
@@ -22,6 +23,44 @@ The following files are present in the `code` directory:
 - `register_file.sv`: Implements the register file data path component
 - `writeback.sv`: Implements the writeback stage
 - `stall_flush_logic.sv`: Implements the stall and flush logic
+
+## Quick start
+
+Everything this project reports is produced by a script; nothing is typed by
+hand. From `starter_code/`:
+
+```bash
+make install     # install what is missing (brew formulas, toolchain, OpenSTA image)
+make tools       # what is installed, and what each missing tool disables
+make test        # the 69-test suite (needs verilator)
+make measure     # cycles, CPI, overhead, geomean speedup per suite
+make synth STAGE=4      # sky130 area, and fmax when docker is available
+make stages      # the feature ladder in one table: cycles + area + fmax
+make everything  # all of the above, instructor suite included
+```
+
+`make tools` is the right first command on a fresh clone: it names each missing
+tool and the command that installs it, and says which numbers you lose without
+it. The cycle counts need only verilator; area needs yosys; fmax needs Docker
+with the `openroad/opensta` image. Missing tools leave `--` in the tables rather
+than a made-up value.
+
+The core can be rebuilt at any point in its history with one parameter:
+
+```bash
+make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=Fibonacci STAGE=2
+```
+
+Each rung is named for what it adds:
+
+| stage | what it adds |
+|---|---|
+| baseline (0) | 5-stage pipeline |
+| load-use fix (1) | forward from a load in M, narrow the interlock |
+| pre-decoder (2) | jal resolves in fetch |
+| branch prediction (3) | BHT + BTB |
+| early resolution (4) | branches and jalr resolve in decode |
+| return-address stack (5) | speculative return stack, default |
 
 ## Synthesis
 You will synthesis your design using a 130nm library provided by Skywater + Google. To run the synthesis, in a terminal on the EA machine, invoke the librelane suite of EDA tools by executing `librelane`. This will open a nix-shell. After that invoke `yosys synthesis/synthesis.ys`. yosys will run a series of hardware optimizations and do a technology mapping against the 130nm library and generate a report. 

@@ -129,11 +129,14 @@ module ras_tb;
     tests.push_back('{"fill 7 G", 1, G, 0, 0, '0, F, 1'b0, PTR_BITS'(6)});
     tests.push_back('{"fill 8 H", 1, H, 0, 0, '0, G, 1'b0, PTR_BITS'(7)});
     tests.push_back('{"full top H", 0, '0, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
+    // Overflow saturates: the push is dropped, so the stack is unchanged and the
+    // top stays H. Shifting instead would overwrite the oldest entry, which a
+    // pointer-only restore could not undo.
     tests.push_back('{"overflow push I", 1, I, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
-    tests.push_back('{"full top I after wrap", 0, '0, 0, 0, '0, I, 1'b0, PTR_BITS'(8)});
+    tests.push_back('{"full top stays H after overflow", 0, '0, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
 
     // Restore after speculative push: undo back to ptr=1 (only A)
-    tests.push_back('{"reset via restore 0", 0, '0, 0, 1, PTR_BITS'(0), I, 1'b0, PTR_BITS'(8)});
+    tests.push_back('{"reset via restore 0", 0, '0, 0, 1, PTR_BITS'(0), H, 1'b0, PTR_BITS'(8)});
     tests.push_back('{"empty after restore 0", 0, '0, 0, 0, '0, '0, 1'b1, PTR_BITS'(0)});
     tests.push_back('{"push A before spec", 1, A, 0, 0, '0, '0, 1'b1, PTR_BITS'(0)});
     tests.push_back('{"spec push B", 1, B, 0, 0, '0, A, 1'b0, PTR_BITS'(1)});

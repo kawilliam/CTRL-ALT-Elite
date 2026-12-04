@@ -1,0 +1,21 @@
+# build artifacts and documents that live outside version control
+*.zip
+docs/*.pdf
+docs/*.tex
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+*.vcd
+obj_dir_*/
+synthesis/fmax.csv
+synth.v
+synth.json
+synth_nomem.v
+synth_nomem.json
+synthesis/yosys.log
+.DS_Store
+out.txt
+*_results.txt
+rv_core_show.dot
+*.dot

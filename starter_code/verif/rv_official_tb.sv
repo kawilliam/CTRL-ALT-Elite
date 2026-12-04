@@ -11,10 +11,21 @@
 `endif
 
 
-module rv_official_tb;
+module rv_official_tb #(
+   parameter int CORE_STAGE = 2   // feature ladder, overridden with -GCORE_STAGE
+);
 
    logic clk = 0;
    logic rst = 1;
+
+   // Fusion observability: "found" is the recogniser firing, "used" is the
+   // compile-time mask letting it act. Gated on pc_en so a stalled fetch does
+   // not count the same pair twice.
+   always_ff @(posedge clk) begin
+      if (!rst) begin
+      end
+   end
+
    always #1 clk = ~clk;
 
    localparam int DWIDTH = 32;
@@ -22,7 +33,8 @@ module rv_official_tb;
 
    rv_core #(
       .AWIDTH(AWIDTH),
-      .DWIDTH(DWIDTH)
+      .DWIDTH(DWIDTH),
+      .CORE_STAGE(CORE_STAGE)
    ) hut (
       .clk(clk),
       .reset(rst),

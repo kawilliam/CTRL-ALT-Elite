@@ -11,6 +11,9 @@ OBJ_DIR         = $(VERIF_DIR)/obj_dir_$(TOP_MODULE)
 
 # --- COMPILER CONFIG ---
 VERILATOR ?= verilator
+# CORE_STAGE for the feature ladder (see code/rv_core.sv)
+STAGE ?= 2
+FUSE_V2 ?= 1
 
 # Tracing Flags: Pass DT=1 or DT=2 on CLI
 TRACE_FLAGS := --trace --timing
@@ -28,7 +31,10 @@ FULL_PATH := $(TESTS_BASE_DIR)/$(MEM_FILE)
 MEM_NAME  := $(basename $(notdir $(MEM_FILE)))
 
 # Find ALL subdirectories inside verif/tests/
-ALL_TEST_DIRS := $(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/*/)))
+# one level for the usual directories, plus the feature folders nested under
+# benchmarks/ (grader_tests, branch_tests, ras_tests, macro_op_tests)
+ALL_TEST_DIRS := $(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/*/))) \
+                 $(addprefix benchmarks/,$(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/benchmarks/*_tests/))))
 
 # Line count logic for dynamic allocation
 LINE_COUNT := $(strip $(shell [ -f "$(FULL_PATH)" ] && grep -c '[^[:space:]]' "$(FULL_PATH)" || echo 0))
@@ -86,6 +92,8 @@ compile-tb: $(SIM_DIR)
 		--top-module $(TOP_MODULE) \
 		-CFLAGS "-DVM_PREFIX=V$(TOP_MODULE) -DVL_TOP=V$(TOP_MODULE)" \
 		-DSIMULATION \
+		-GCORE_STAGE=$(STAGE) \
+		-GFUSE_V2=$(FUSE_V2) \
 		-DMEM_DEPTH=1048576 \
 		$(TRACE_FLAGS) \
 		$(TB_SRC) \
@@ -216,3 +224,7 @@ help:
 	@echo "  make clean                                     (Deletes obj_dir, Sim, results, and wave outputs)"
 	@echo ""
 	
+# --- BENCHMARK ASSEMBLY ---
+# scripts/build_kernels.sh assembles *.txt into .x images with the riscv64-elf toolchain.
+bench-build:
+	@$(abspath $(DESIGN_DIR))/../scripts/build_kernels.sh
