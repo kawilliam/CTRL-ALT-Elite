@@ -220,8 +220,6 @@ help:
 	@echo ""
 	
 # --- BENCHMARK ASSEMBLY ---
-# tools/rvasm.py assembles verif/tests/benchmarks/*.txt into .x images.
+# code/benchmarks/build_kernels.sh assembles *.txt into .x images with the riscv64-elf toolchain.
 bench-build:
-	@for f in $(TESTS_BASE_DIR)/benchmarks/*.txt; do \
-		python3 $(DESIGN_DIR)/benchmarks/rvasm.py "$$f" || exit 1; \
-	done
+	@$(DESIGN_DIR)/benchmarks/build_kernels.sh

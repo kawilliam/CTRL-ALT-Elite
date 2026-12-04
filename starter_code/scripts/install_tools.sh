@@ -18,7 +18,7 @@ if [ "$(uname)" = "Darwin" ]; then
     fi
     echo "   brew $(brew --version 2>/dev/null | head -1 | awk '{print $2}')"
 
-    for formula in verilator yosys; do
+    for formula in verilator yosys riscv64-elf-gcc; do
         say "$formula (needed for: $([ "$formula" = verilator ] && echo 'tests and cycle counts' || echo 'area'))"
         if command -v "$formula" >/dev/null 2>&1; then
             echo "   already installed: $(command -v "$formula")"

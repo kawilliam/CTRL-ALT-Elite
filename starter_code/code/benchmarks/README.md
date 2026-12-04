@@ -14,9 +14,15 @@ branch-predictor benefit.
 
     make bench-build -C verif/
 
-`rvasm.py` (in this folder) assembles every `.txt` here into a `.x` hex image next to it. The
-assembler is validated by reproducing all thirteen hand-written `pipeline_tests`
-images byte for byte.
+`build_kernels.sh` assembles every `.txt` here into a `.x` hex image next to it,
+using the real RISC-V toolchain (`riscv64-elf-as`/`ld`/`objcopy`, linked at
+`BASE_ADDR`). Install it with `brew install riscv64-elf-gcc`.
+
+The project used to carry its own Python assembler. It was replaced because the
+toolchain is authoritative: rebuilding all seventeen kernels with it reproduced
+every committed `.x` byte for byte, which is a stronger check than an assembler
+validating itself. The images are committed, so nothing needs the toolchain
+unless you change a kernel.
 
 ## Running
 
