@@ -3,7 +3,7 @@
 #
 # Area comes from yosys; timing comes from OpenSTA in a container, because the
 # `sta` command inside yosys 0.71 is a stub. Both are recorded in
-# synthesis/fmax.csv, which code/benchmarks/stage_sweep.py reads, so the sweep
+# synthesis/fmax.csv, which scripts/stage_sweep.py reads, so the sweep
 # table shows area and frequency beside cycles.
 #
 # The frequency is structurally meaningful, not silicon-accurate: this flow has

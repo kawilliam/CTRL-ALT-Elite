@@ -27,13 +27,13 @@ is the closest local proxy to the autograder that exists.
 ## Running them
 
 ```bash
-make run -C verif/ TEST_DIR=benchmarks/professor TEST=gcd
+make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=gcd
 ```
 
 The `.objdmp` files can be analysed directly:
 
 ```bash
-python3 code/benchmarks/objdump_analysis.py code/benchmarks/professor/BubbleSort.objdmp
+python3 scripts/objdump_analysis.py code/benchmarks/grader_tests/BubbleSort.objdmp
 ```
 
 ## Caveat

@@ -3,7 +3,7 @@
 #   *.txt  assembled with riscv64-elf-as
 #   *.c    compiled with riscv64-elf-gcc -O2, freestanding, entry = main
 #
-#   ./code/benchmarks/build_kernels.sh [file.txt ...]
+#   ./scripts/build_kernels.sh [file.txt ...]
 #
 # The image format is one 32-bit word per line, little-endian, which is what
 # main_memory.sv reads with $readmemh. The link address is BASE_ADDR, so word 0
@@ -11,7 +11,8 @@
 #
 # Needs riscv64-elf-as/ld/objcopy:  brew install riscv64-elf-gcc
 set -e
-DIR="$(cd "$(dirname "$0")" && pwd)"
+SCRIPTS="$(cd "$(dirname "$0")" && pwd)"
+DIR="$(cd "$SCRIPTS/../code/benchmarks" && pwd)"
 LD_SCRIPT="$DIR/link.ld"
 hexify() {  # $1 = binary file, $2 = output .x
     python3 - "$1" "$2" <<'PY'
@@ -34,7 +35,13 @@ done
 
 files=("$@")
 if [ ${#files[@]} -eq 0 ]; then
-    files=("$DIR"/*.txt "$DIR"/*_tests/*.txt "$DIR"/*_tests/*.c)
+    # Our own tests only. grader_tests/*.c are the instructor's sources, shipped
+    # without the header they were compiled with; their images come with the set
+    # and must not be rebuilt here.
+    files=("$DIR"/*.txt)
+    for sub in branch_tests macro_op_tests ras_tests; do
+        files+=("$DIR/$sub"/*.txt "$DIR/$sub"/*.c)
+    done
 fi
 
 for src in "${files[@]}"; do

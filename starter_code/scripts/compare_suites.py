@@ -26,7 +26,7 @@ in the instructor suite Fibonacci is 43% of the total cycles, so the aggregate
 describes Fibonacci while the geometric mean describes a typical program.
 
 Usage:
-    python3 code/benchmarks/compare_suites.py [--all] [--csv out.csv]
+    python3 scripts/compare_suites.py [--all] [--csv out.csv]
 """
 
 import argparse
@@ -35,8 +35,9 @@ import math
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+HERE = os.path.dirname(os.path.abspath(__file__))          # <repo>/scripts
+REPO = os.path.dirname(HERE)                               # <repo>/starter_code
+BENCH = os.path.join(REPO, "code", "benchmarks")
 DEFAULT_RESULTS = os.path.join(REPO, "verif", "_results.txt")
 
 
@@ -65,11 +66,8 @@ GROUPS = {"graded": "grader_tests", "branch": "branch_tests",
 
 def classify(name):
     for label, sub in GROUPS.items():
-        if os.path.exists(os.path.join(HERE, sub, name + ".x")):
+        if os.path.exists(os.path.join(BENCH, sub, name + ".x")):
             return label
-    return "directed"
-    if os.path.exists(os.path.join(HERE, name + ".x")):
-        return "local"
     return "directed"
 
 

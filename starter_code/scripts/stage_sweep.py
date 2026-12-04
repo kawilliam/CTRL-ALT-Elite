@@ -24,10 +24,10 @@ means either a wrong measurement or a regression: each stage is meant to be a
 strict superset of the previous one.
 
 Usage:
-    python3 code/benchmarks/stage_sweep.py                  # all stages, both suites
-    python3 code/benchmarks/stage_sweep.py --stages 4 5
-    python3 code/benchmarks/stage_sweep.py --suite instructor --csv stages.csv
-    python3 code/benchmarks/stage_sweep.py --keep-going     # don't stop on a dead test
+    python3 scripts/stage_sweep.py                  # all stages, both suites
+    python3 scripts/stage_sweep.py --stages 4 5
+    python3 scripts/stage_sweep.py --suite instructor --csv stages.csv
+    python3 scripts/stage_sweep.py --keep-going     # don't stop on a dead test
 """
 
 import argparse
@@ -40,8 +40,9 @@ import shutil
 import subprocess
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(os.path.dirname(HERE))
+HERE = os.path.dirname(os.path.abspath(__file__))          # <repo>/scripts
+REPO = os.path.dirname(HERE)                               # <repo>/starter_code
+BENCH = os.path.join(REPO, "code", "benchmarks")
 VERIF = os.path.join(REPO, "verif")
 SYNTH_CSV = os.path.join(REPO, "synthesis", "fmax.csv")
 
@@ -144,7 +145,7 @@ def main():
     suites = {}
     for label, sub in FOLDERS.items():
         if args.suite in ("all", label):
-            suites[label] = discover(os.path.join(HERE, sub), "benchmarks/" + sub)
+            suites[label] = discover(os.path.join(BENCH, sub), "benchmarks/" + sub)
     for name, s in suites.items():
         if not s:
             sys.exit(f"no .x images found for suite '{name}'")

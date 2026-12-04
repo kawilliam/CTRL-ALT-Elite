@@ -24,16 +24,16 @@ test:
 	@make -s sim-all -C verif/
 
 measure: test
-	@python3 code/benchmarks/compare_suites.py
+	@python3 scripts/compare_suites.py
 
 synth:
-	@bash synthesis/local_synth.sh $(STAGE)
+	@bash scripts/synth_local.sh $(STAGE)
 
 stages:
-	@python3 code/benchmarks/stage_sweep.py --stages $(STAGES) --synth
+	@python3 scripts/stage_sweep.py --stages $(STAGES) --synth
 
 everything: test measure
-	@python3 code/benchmarks/stage_sweep.py --stages $(STAGES) --synth --suite instructor
+	@python3 scripts/stage_sweep.py --stages $(STAGES) --synth --suite instructor
 
 clean:
 	@rm -rf verif/obj_dir_* verif/Sim verif/_results.txt synth.v synth.json synth_nomem.v

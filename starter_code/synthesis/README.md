@@ -20,7 +20,7 @@ the rest of the core -- the array is 57% of the design.
 
 ## Area on a laptop, without librelane
 
-`synthesis/local_synth.sh [stage]` maps the design against the sky130
+`scripts/synth_local.sh [stage]` maps the design against the sky130
 library with a plain `brew install yosys`, and records the area in
 `synthesis/fmax.csv` where the analysis scripts pick it up.
 
@@ -47,7 +47,7 @@ CSV with an fmax column.
 
 ## Timing on a laptop: Yosys + OpenSTA in Docker
 
-`synthesis/local_synth.sh <stage>` does area and timing in one run: yosys builds
+`scripts/synth_local.sh <stage>` does area and timing in one run: yosys builds
 the netlist, OpenSTA in a container times it, and the row lands in
 `synthesis/fmax.csv`, which `stage_sweep.py --synth` reads and prints beside the
 cycle counts.
@@ -58,7 +58,7 @@ produced by `local_synth.sh`:
 
 ```bash
 brew install yosys
-./synthesis/local_synth.sh 6          # writes area; the netlist step is below
+./scripts/synth_local.sh 6          # writes area; the netlist step is below
 # build synth.v with the shim flow, then:
 export PERIOD=10 NETLIST=synth.v
 docker pull --platform linux/amd64 openroad/opensta:latest
@@ -98,10 +98,10 @@ The EDA tools are not vendored, so what a script can do depends on the machine:
 ```bash
 # minimum, no EDA tools at all
 make sim-all -C verif/
-python3 code/benchmarks/compare_suites.py
+python3 scripts/compare_suites.py
 
 # everything, including synthesis
-python3 code/benchmarks/stage_sweep.py --stages 4 5 6 --synth
+python3 scripts/stage_sweep.py --stages 4 5 6 --synth
 ```
 
 `synthesis/fmax.csv` is intentionally gitignored: it is a measurement of one

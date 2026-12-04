@@ -223,6 +223,6 @@ help:
 	@echo ""
 	
 # --- BENCHMARK ASSEMBLY ---
-# code/benchmarks/build_kernels.sh assembles *.txt into .x images with the riscv64-elf toolchain.
+# scripts/build_kernels.sh assembles *.txt into .x images with the riscv64-elf toolchain.
 bench-build:
-	@$(DESIGN_DIR)/benchmarks/build_kernels.sh
+	@$(abspath $(DESIGN_DIR))/../scripts/build_kernels.sh

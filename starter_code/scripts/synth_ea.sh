@@ -11,6 +11,7 @@
 # feature pays in time only while f_max(on) / f_max(off) > 1048/1339 = 0.782.
 
 set -e
+REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PERIODS="${PERIODS:-10 8 6 5 4 3 2.5 2}"
 STAGE="${STAGE:-6}"
 NETLIST=synth.v
@@ -18,7 +19,7 @@ export NETLIST
 
 SYNTH_YS="$(mktemp -t synth_stage.XXXXXX.ys)"
 sed "s/read_slang -D SYNTHESIS/read_slang -D SYNTHESIS -D CORE_STAGE_DEFAULT=$STAGE/" \
-    synthesis/synthesis.ys > "$SYNTH_YS"
+    "$REPO/synthesis/synthesis.ys" > "$SYNTH_YS"
 echo "=== mapping (yosys): synthesis/synthesis.ys, CORE_STAGE=$STAGE ==="
 yosys "$SYNTH_YS" > synthesis/yosys.log 2>&1 || {
     echo "yosys failed; see synthesis/yosys.log"; exit 1; }
