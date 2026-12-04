@@ -31,3 +31,30 @@ cycle; the array as written does not meet it, and a macro would need to."
 
 Keep the blackbox's ports in sync with `code/main_memory.sv`. A missing port
 becomes a hierarchy error, which is the failure you want.
+
+## Area on a laptop, without librelane
+
+`synthesis/local_yosys_area.sh [stage]` maps the design against the sky130
+library with a plain `brew install yosys`, and records the area in
+`synthesis/fmax.csv` where the analysis scripts pick it up.
+
+It answers *area*, not frequency. Two things make it work locally:
+
+- yosys' own frontend has no package support and no `inside` operator, so the
+  script copies `code/` to a temporary tree and applies two semantically
+  identical shims (`import frontend_pkg::*` becomes localparams; `x inside {a,b}`
+  becomes `(x == a) || (x == b)`). The RTL in the repository is untouched.
+- `sta` in yosys 0.71 takes no options and reports no paths, and OpenSTA has no
+  Homebrew formula, so there is **no fmax** from this path.
+
+Measured this way (full design, 256-word memory, stage 6):
+
+| stage | feature added | area (um^2) |
+|---|---|---|
+| 3 | early resolution | 648,887 |
+| 4 | load-use forwarding | 659,957 |
+| 5 | jalr in decode | 657,828 |
+| 6 | return-address stack | 675,540 |
+
+Frequency still needs `fmax_sweep.sh` on an EA machine, which fills the same
+CSV with an fmax column.
