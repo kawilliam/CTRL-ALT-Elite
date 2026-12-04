@@ -14,7 +14,7 @@
 // -GCORE_STAGE (see verif/Makefile); synthesis has no -G, so it sets this
 // macro instead (synthesis/fmax_sweep.sh does it for you).
 `ifndef CORE_STAGE_DEFAULT
-  `define CORE_STAGE_DEFAULT 5
+  `define CORE_STAGE_DEFAULT 6
 `endif
 
 module rv_core

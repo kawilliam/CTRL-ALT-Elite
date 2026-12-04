@@ -12,7 +12,7 @@ OBJ_DIR         = $(VERIF_DIR)/obj_dir_$(TOP_MODULE)
 # --- COMPILER CONFIG ---
 VERILATOR ?= verilator
 # CORE_STAGE for the feature ladder (see code/rv_core.sv)
-STAGE ?= 5
+STAGE ?= 6
 
 # Tracing Flags: Pass DT=1 or DT=2 on CLI
 TRACE_FLAGS := --trace --timing
