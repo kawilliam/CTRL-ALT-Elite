@@ -104,9 +104,8 @@ def measure(stage, suite, keep_going):
 def load_synthesis(path):
     """{stage: (area, cells, fmax_mhz, script)} from synthesis/fmax.csv.
 
-    Written by synthesis/fmax_sweep.sh, one row per (stage, script). The full
-    design row wins over the memory-blackboxed one for a given stage, because
-    that is the number a buildable core would have.
+    Written by synthesis/fmax_sweep.sh and synthesis/local_synth.sh, one row per
+    stage. If a stage appears twice, the last row wins.
     """
     out = {}
     if not os.path.exists(path):
@@ -117,13 +116,8 @@ def load_synthesis(path):
                 stage = int(row["stage"])
             except (KeyError, ValueError):
                 continue
-            script = row.get("script", "")
-            if stage in out and "nomem" in out[stage][3] and "nomem" not in script:
-                out[stage] = (row.get("area_um2", ""), row.get("cells", ""),
-                              row.get("fmax_mhz", ""), script)
-            elif stage not in out:
-                out[stage] = (row.get("area_um2", ""), row.get("cells", ""),
-                              row.get("fmax_mhz", ""), script)
+            out[stage] = (row.get("area_um2", ""), row.get("cells", ""),
+                          row.get("fmax_mhz", ""), row.get("script", ""))
     return out
 
 

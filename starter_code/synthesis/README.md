@@ -1,36 +1,22 @@
 # Synthesis scripts
 
-Two scripts, deliberately separate, because they answer different questions.
+One script, `synthesis.ys`, which reads the real `code/main_memory.sv`. It
+writes `synth.v` and `synth.json`; `fmax_sweep.sh` runs it for a chosen stage and
+sweeps the clock period with OpenSTA.
 
-| script | memory | numbers describe | artefacts |
-|---|---|---|---|
-| `synthesis.ys` | `code/main_memory.sv`, the real array | the full design | `synth.v`, `synth.json` |
-| `synthesis_nomem.ys` | `synthesis/main_memory_bb.sv`, a port-identical blackbox | the pipeline logic only | `synth_nomem.v`, `synth_nomem.json` |
+`STAGE=<n>` selects the core configuration (see `CORE_STAGE` in `code/rv_core.sv`).
 
-`fmax_sweep.sh` maps once and then brackets the clock period with OpenSTA. Set
-`SCRIPT=synthesis/synthesis_nomem.ys` to sweep the pipeline-only build.
-
-## Why the second script exists
+## The memory is part of the design
 
 `code/main_memory.sv` is a behavioural array written for simulation. Synthesised
-as-is it becomes tens of thousands of flip-flops whose read path dominates the
-critical path, so the resulting frequency describes the memory, not the
-processor. A physical implementation would use an SRAM macro.
+as-is it becomes a mux tree whose read path is a large share of both area and the
+critical path. That is not an artefact to be designed around: the memory is part
+of the core, so its cost belongs in the number. An earlier version of this flow
+blackboxed it to measure "the pipeline only"; that path is gone, because a
+frequency for a core without its memory is not a frequency anyone can use.
 
-Blackboxing removes that array, which is useful for asking "how fast is the
-pipeline logic?" — but the number that comes out is **not** the frequency of a
-buildable core, because the load-to-use forwarding path runs memory output →
-mux → ALU, and with the memory blackboxed that path starts at a blackbox port.
-
-## Reporting rule
-
-Never quote a `synthesis_nomem.ys` number as the core's frequency without
-saying so. Either report both, or report the full-design number. The honest form
-is: "pipeline logic meets P at X MHz with the memory assumed to close in one
-cycle; the array as written does not meet it, and a macro would need to."
-
-Keep the blackbox's ports in sync with `code/main_memory.sv`. A missing port
-becomes a hierarchy error, which is the failure you want.
+Measured with the memory included (stage 6): 675,540 um^2, of which 292,564 is
+the rest of the core -- the array is 57% of the design.
 
 ## Area on a laptop, without librelane
 
