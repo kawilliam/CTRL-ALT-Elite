@@ -12,7 +12,7 @@ branch features do. Rebuild with `make bench-build`.
 
 Measured cycles across the ladder (`--stages 2 3 4`):
 
-| test | s2 no prediction | s3 BHT/BTB | s4 early resolution |
+| test | pre-decoder (2) | branch prediction (3) | early resolution (4) |
 |---|---|---|---|
 | predictable_loop | 377 | 305 | 302 |
 | alternating | 376 | 344 | 321 |

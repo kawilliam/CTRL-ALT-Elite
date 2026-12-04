@@ -6,8 +6,8 @@ way they are.
 | folder | contents | how it is measured |
 |---|---|---|
 | `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `scripts/stage_sweep.py` |
-| `branch_tests/` | four tests for the branch features: three that improve, one with no branches | stages 2 → 4 |
-| `ras_tests/` | four tests for the return-address stack: three that improve, one with no calls | stages 4 → 5 |
+| `branch_tests/` | four tests for the branch features: three that improve, one with no branches | pre-decoder (2) → early resolution (4) |
+| `ras_tests/` | four tests for the return-address stack: three that improve, one with no calls | early resolution (4) → return-address stack (5) |
 | `macro_op_tests/` | four tests written for the fusion pattern; they show why fusion was rejected | `scripts/stats.py static` |
 
 ## Building

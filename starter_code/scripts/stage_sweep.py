@@ -19,6 +19,21 @@ import shutil
 import subprocess
 import sys
 
+STAGE_NAMES = {
+    0: "baseline",
+    1: "load-use fix",
+    2: "pre-decoder",
+    3: "branch prediction",
+    4: "early resolution",
+    5: "return-address stack",
+}
+
+def stage_label(stage):
+    """'load-use fix (1)' -- the name carries the meaning, the number the order."""
+    name = STAGE_NAMES.get(stage)
+    return f"{name} ({stage})" if name else f"stage {stage}"
+
+
 HERE = os.path.dirname(os.path.abspath(__file__))          # <repo>/scripts
 REPO = os.path.dirname(HERE)                               # <repo>/starter_code
 BENCH = os.path.join(REPO, "code", "benchmarks")
@@ -168,13 +183,13 @@ def main():
     print("\nSUMMARY")
     for label in suites:
         print(f"\n  {label}")
-        print(f"  {'stage':6}{'total cycles':>14}{'geomean speedup':>18}"
+        print(f"  {'stage':<26}{'total cycles':>14}{'geomean speedup':>18}"
               f"{'overhead':>12}{'fmax MHz':>10}{'area um2':>12}{'correct':>12}")
         prev = None
         for stage in args.stages:
             r = results[stage][label]
             if not r["per"]:
-                print(f"  {stage:<6}{'--':>14}")
+                print(f"  {stage_label(stage):<26}{'--':>14}")
                 continue
             cycles = sum(v["cycles"] for v in r["per"].values())
             insn = sum(v["insn"] for v in r["per"].values())
@@ -191,7 +206,7 @@ def main():
                 area_s = f"{float(area):.0f}" if area else "--"
             else:
                 fmax_s = area_s = "--"
-            print(f"  {stage:<6}{cycles:>14}{speed:>17.3f}x{over:>11.1f}%"
+            print(f"  {stage_label(stage):<26}{cycles:>14}{speed:>17.3f}x{over:>11.1f}%"
                   f"{fmax_s:>10}{area_s:>12}{corr:>12}")
             if prev is not None and cycles > prev:
                 print(f"    WARNING: stage {stage} costs {cycles - prev} more cycles than the")

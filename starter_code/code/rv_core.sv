@@ -169,12 +169,12 @@ module rv_core
     // ======================================================================
     // Feature ladder. Every stage is a strict superset of the one below it,
     // so CORE_STAGE = N reproduces the build that was measured for stage N.
-    //   0 baseline pipeline   3 + BHT/BTB
-    //   1 + load-use fix      4 + early resolution (branches and jalr)
-    //   2 + pre-decoder       5 + return-address stack
+    //   baseline (0)              branch prediction (3)
+    //   load-use fix (1)          early resolution (4)
+    //   pre-decoder (2)           return-address stack (5)
     //
-    // The load-use fix is a datapath repair rather than a control-flow feature,
-    // so it sits first, immediately after the bare pipeline.
+    // Each rung is named for what it adds. The load-use fix is a datapath
+    // repair rather than a control-flow feature, so it sits first.
     // Each feature is a named generate block, so the disabled configuration
     // produces no logic at all and the hierarchy shows what is active.
     // ======================================================================

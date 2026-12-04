@@ -51,9 +51,16 @@ The core can be rebuilt at any point in its history with one parameter:
 make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=Fibonacci STAGE=2
 ```
 
-`STAGE=0` is the baseline pipeline, `STAGE=1` the load-use fix, `STAGE=2` the
-pre-decoder, `STAGE=3` BHT/BTB, `STAGE=4` early resolution of branches and jalr,
-and `STAGE=5` (the default) the return-address stack.
+Each rung is named for what it adds:
+
+| stage | what it adds |
+|---|---|
+| baseline (0) | 5-stage pipeline |
+| load-use fix (1) | forward from a load in M, narrow the interlock |
+| pre-decoder (2) | jal resolves in fetch |
+| branch prediction (3) | BHT + BTB |
+| early resolution (4) | branches and jalr resolve in decode |
+| return-address stack (5) | speculative return stack, default |
 
 ## Synthesis
 You will synthesis your design using a 130nm library provided by Skywater + Google. To run the synthesis, in a terminal on the EA machine, invoke the librelane suite of EDA tools by executing `librelane`. This will open a nix-shell. After that invoke `yosys synthesis/synthesis.ys`. yosys will run a series of hardware optimizations and do a technology mapping against the 130nm library and generate a report. 
