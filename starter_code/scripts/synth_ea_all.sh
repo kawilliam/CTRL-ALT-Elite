@@ -1,7 +1,7 @@
 #!/bin/bash
 # Every ladder stage through the EA flow, in one command.
 #
-#   ./scripts/synth_ea_all.sh            stages 0..6
+#   ./scripts/synth_ea_all.sh            all four configurations
 #   ./scripts/synth_ea_all.sh 4 5        chosen stages
 #
 # Requires the EA toolchain: nix, librelane's yosys with the slang plugin, and
@@ -16,7 +16,7 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO" || exit 1          # the flow uses paths relative to starter_code/
 CSV="$REPO/synthesis/fmax.csv"
 stages=("$@")
-[ ${#stages[@]} -eq 0 ] && stages=(0 1 2 3 4 5 6)
+[ ${#stages[@]} -eq 0 ] && stages=(0 1 2 3)
 
 for tool in yosys sta; do
     command -v "$tool" >/dev/null 2>&1 || {

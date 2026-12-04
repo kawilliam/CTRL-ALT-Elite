@@ -122,7 +122,7 @@ def geomean(values):
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3, 4, 5, 6])
+    ap.add_argument("--stages", nargs="+", type=int, default=[0, 1, 2, 3])
     ap.add_argument("--suite", default="all",
                     choices=["all", "grader", "branch", "macroop"])
     ap.add_argument("--keep-going", action="store_true")
