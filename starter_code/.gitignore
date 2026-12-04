@@ -1,0 +1,10 @@
+# build artifacts and documents that live outside version control
+*.zip
+docs/*.pdf
+docs/*.tex
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+*.vcd
+obj_dir_*/
