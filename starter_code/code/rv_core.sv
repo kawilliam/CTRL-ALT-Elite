@@ -168,6 +168,13 @@ module rv_core
     logic [AWIDTH-1:0] btb_target;    // BTB: stored target for pc
     logic ras_empty;                  // RAS: no return address held
     logic [AWIDTH-1:0] ras_target;    // RAS: top of stack
+    // Declared before use. slang (the EA flow's frontend) enforces declaration
+    // order; yosys' own frontend hoists implicitly and never complained.
+    localparam int RAS_DEPTH    = 8;
+    localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
+    logic [31:0] d_npc;
+    logic        mispredict_d, flush_d;
+
     logic [RAS_PTR_BITS-1:0] ras_ptr; // RAS: occupancy
     logic ras_push, ras_pop, use_ras, use_btb;
     logic [RAS_PTR_BITS-1:0] f_ras_ptr;   // pointer after this insn's push/pop
@@ -210,9 +217,6 @@ module rv_core
 
     localparam bit F_MACRO_OP  = (CORE_STAGE >= 6);  // g_macro_op
     wire fuse_on = F_MACRO_OP & fuse_found & fuse_stride8;
-
-    localparam int RAS_DEPTH    = 8;
-    localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
 
     localparam bit BTB_ENABLE = 1'b1;   // probe mask: 0 disables target prediction for jalr
     wire btb_hit_raw;
@@ -535,8 +539,6 @@ module rv_core
     logic        d_fwd_x_rs1, d_fwd_m_rs1, d_fwd_x_rs2, d_fwd_m_rs2;
     logic [31:0] d_br_rs1, d_br_rs2;
     logic        d_breq, d_brlt, d_brtaken;
-    logic [31:0] d_npc;
-    logic        mispredict_d, flush_d;
 
     // Forwarding into D for the two stages the register file cannot cover.
     // A load in X is not forwarded: hazard_load holds D for a cycle instead,
