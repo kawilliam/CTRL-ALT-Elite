@@ -109,3 +109,28 @@ commit, and shipping it would let a stale number travel with the code. Without
 it, the area and fmax columns print `--` and the script says why rather than
 inventing a value. `local_synth.sh` checks for yosys up front and exits with the
 install command if it is missing.
+
+## Real frequency
+
+The synthesis-only flow above cannot measure frequency: OpenSTA reads a mapped
+netlist with no placement, no wire capacitance and no buffers, so every net looks
+like an infinite load. The giveaway is a flip-flop reporting tens of nanoseconds
+of clock-to-Q -- physically impossible, and it means the number describes fanout,
+not logic.
+
+Two ways to get one that means something, both on an EA machine:
+
+```bash
+./scripts/fmax_pnr.sh           # place, buffer, time -- minutes per config
+librelane synthesis/librelane/config.yaml   # full P&R, tens of minutes
+```
+
+`fmax_pnr.sh` runs `synthesis/openroad/place_sta.tcl`: floorplan, place,
+`estimate_parasitics -placement`, `repair_design` (which inserts the buffers
+whose absence inflated the path), then STA. It writes
+`synthesis/fmax_pnr.csv`, kept separate from `fmax.csv` so the two methods can
+never be confused in a table.
+
+The librelane config routes, adds a clock tree and extracts real parasitics --
+that is the signoff number. The place-and-time path is an estimate: good for
+comparing configurations against each other, not for quoting as silicon.
