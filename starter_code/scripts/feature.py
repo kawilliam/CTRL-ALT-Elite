@@ -29,9 +29,11 @@ FEATURES = {
     "branch":     ("branch_tests", 0, 1,
                    ["predictable_loop", "alternating", "many_branches", "no_branches"],
                    {"LOAD_FWD": 1}, {"LOAD_FWD": 1}),
-    "ras":        ("branch_tests", 0, 1,
+    # the stack lives inside rung 1 with prediction, so it is isolated by
+    # disabling only the stack on one side rather than by changing the rung
+    "ras":        ("branch_tests", 1, 1,
                    ["single_call_site", "two_call_sites", "nested_calls", "no_calls"],
-                   {"LOAD_FWD": 1}, {"LOAD_FWD": 1}),
+                   {"LOAD_FWD": 1, "NO_RAS": 1}, {"LOAD_FWD": 1}),
     # fusion is compared against rung 2, which already carries all three bypass
     # paths, so the rubric baseline is the lower rung here.
     "macroop":    ("macro_op_tests", 2, 3, None, {}, {}),
@@ -39,7 +41,7 @@ FEATURES = {
     "fusion":     ("macro_op_tests", 2, 3, None, {}, {}),
 }
 NOTES = {
-    "ras": "the stack shares rung 1 with prediction; these are the four call tests it moves",
+    "ras": "rung 1 with and without the stack (NO_RAS); prediction is present on both sides",
     "fusion": "the detector is instantiated only from rung 3; rung 2 is without it",
     "macroop": "same measurement as fusion, on the suite written for the pattern",
 }

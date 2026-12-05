@@ -34,6 +34,9 @@ module rv_core
   // enabled. Rung 0 has two of them; setting this adds the load-use path without
   // changing the ladder, so a comparison can use the rubric's baseline.
   parameter bit FORCE_LOAD_FWD = 1'b0,
+  // Disables only the return stack, so its contribution inside rung 1 can be
+  // measured on its own. Not a ladder rung: a measurement knob.
+  parameter bit NO_RAS = 1'b0,
   parameter bit FUSE_V2    = `FUSE_V2_DEFAULT
 )(
   input logic clk,
@@ -229,7 +232,7 @@ module rv_core
     // ======================================================================
     localparam bit F_PREDECODE = (CORE_STAGE >= 1);  // part of g_predict
     localparam bit F_PREDICT   = (CORE_STAGE >= 1);  // g_predict
-    localparam bit F_RAS       = (CORE_STAGE >= 1);  // g_ras
+    localparam bit F_RAS       = !NO_RAS && (CORE_STAGE >= 1);  // g_ras
     localparam bit F_EARLY_RES = (CORE_STAGE >= 2);  // g_early_res
     localparam bit F_LOAD_FWD  = FORCE_LOAD_FWD || (CORE_STAGE >= 2);  // g_load_fwd
     localparam bit F_MACRO_OP  = (CORE_STAGE >= 3);  // g_macro_op
@@ -423,7 +426,7 @@ module rv_core
     endgenerate
 
 
-    // ---------- RAS (stage 6) ---------- //
+    // ---------- RAS (rung 1) ---------- //
     // Speculative push/pop in fetch, restored from a pointer checkpoint on a
     // redirect.
     //

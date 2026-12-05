@@ -12,7 +12,7 @@
 # only while f_on/f_off > 1048/1339 = 0.782.
 
 read_liberty synthesis/sky130nm.lib
-# Which netlist to time. synthesis.ys writes synth.v and synthesis_nomem.ys
+# Which netlist to time. synthesis.ys writes synth.v
 # writes synth_nomem.v, so reading a fixed filename would silently time the
 # previous run for one of them. ./synthesis/fmax_sweep.sh sets NETLIST.
 if {[info exists ::env(NETLIST)]} {

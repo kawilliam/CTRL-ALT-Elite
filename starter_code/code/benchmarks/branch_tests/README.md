@@ -13,18 +13,20 @@ Rebuild with `make bench-build`.
 | `many_branches.c` | four conditional branches per iteration | exercises the table, not the ability to follow one loop |
 | `no_branches.c` | straight-line arithmetic | worst case: nothing to predict |
 
-Measured cycles across the ladder (`--stages 2 3 4`):
+Measured with `python3 scripts/feature.py branch`, rung 0 against rung 1, with
+all three bypass paths present on both sides so the only difference is the
+predictor:
 
-| test | pre-decoder (2) | branch prediction (3) | early resolution (4) |
-|---|---|---|---|
-| predictable_loop | 377 | 305 | 302 |
-| alternating | 376 | 344 | 321 |
-| many_branches | 406 | 354 | 351 |
-| no_branches | 49 | 49 | 49 |
+| test | without | with | change | squashes |
+|---|---|---|---|---|
+| predictable_loop | 377 | 305 | −19.1% | 40 → 3 |
+| alternating | 416 | 344 | −17.3% | 60 → 23 |
+| many_branches | 406 | 354 | −12.8% | 30 → 3 |
+| no_branches | 49 | 49 | 0.0% | 1 → 0 |
 
-Prediction is worth the most on `predictable_loop` (19%); early resolution is
-worth the most on `alternating` (7%), exactly as the mechanism predicts. The
-worst case does not move at all, which is the point of including it.
+Prediction is worth the most where the pattern repeats, and the flush count
+collapses from 131 to 29 across the four tests. The worst case does not move,
+which is the point of including it.
 
 ## Return-address stack
 
@@ -38,7 +40,8 @@ return-address stack does. Rebuild with `make bench-build`.
 | `nested_calls.c` | the same callee called directly and through a wrapper | nesting with a shared callee, again two targets for one return |
 | `no_calls.c` | a loop with no calls | worst case: nothing to push |
 
-Measured cycles (`--stages 4 5`):
+Measured with `python3 scripts/feature.py ras`, rung 1 with the stack disabled
+(`NO_RAS=1`) against rung 1, so prediction is present on both sides:
 
 | test | s4 no RAS | s4 RAS | change |
 |---|---|---|---|

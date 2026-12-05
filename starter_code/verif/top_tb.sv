@@ -14,7 +14,8 @@
 module top_tb #(
    parameter int CORE_STAGE = 2,  // feature ladder, overridden with -GCORE_STAGE
    parameter bit FUSE_V2    = 1,  // 1 both fusion shapes, 0 v1 rule only
-   parameter bit FORCE_LOAD_FWD = 0  // rubric baseline: all three bypass paths
+   parameter bit FORCE_LOAD_FWD = 0, // rubric baseline: all three bypass paths
+   parameter bit NO_RAS     = 0   // measurement knob: rung 1 without the stack
 );
 
    logic clk = 0;
@@ -38,7 +39,8 @@ module top_tb #(
       .DWIDTH(DWIDTH),
       .CORE_STAGE(CORE_STAGE),
       .FUSE_V2(FUSE_V2),
-      .FORCE_LOAD_FWD(FORCE_LOAD_FWD)
+      .FORCE_LOAD_FWD(FORCE_LOAD_FWD),
+      .NO_RAS(NO_RAS)
    ) hut (
       .clk(clk),
       .reset(rst),

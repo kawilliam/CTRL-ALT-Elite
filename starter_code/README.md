@@ -56,11 +56,9 @@ Each rung is named for what it adds:
 | stage | what it adds |
 |---|---|
 | baseline (0) | 5-stage pipeline |
-| load-use fix (1) | forward from a load in M, narrow the interlock |
-| pre-decoder (2) | jal resolves in fetch |
-| branch prediction (3) | BHT + BTB |
-| early resolution (4) | branches and jalr resolve in decode |
-| return-address stack (5) | speculative return stack, default |
+| predictor + RAS (1) | pre-decoder, BHT, BTB, speculative return stack |
+| early resolution + load fix (2) | branches and jalr resolve in decode; load forwarding with the narrow interlock |
+| macro-op fusion (3) | addi+branch pairs fused in fetch (demonstration only) |
 
 ## Synthesis
 You will synthesis your design using a 130nm library provided by Skywater + Google. To run the synthesis, in a terminal on the EA machine, invoke the librelane suite of EDA tools by executing `librelane`. This will open a nix-shell. After that invoke `yosys synthesis/synthesis.ys`. yosys will run a series of hardware optimizations and do a technology mapping against the 130nm library and generate a report. 
