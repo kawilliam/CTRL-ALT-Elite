@@ -74,10 +74,11 @@ fi
 
 echo
 echo "What you can do:"
-[ -n "$have_verilator" ] && echo "  make test            the 69-test suite"
+[ -n "$have_verilator" ] && echo "  make test            the 75-test suite"
 [ -n "$have_verilator" ] && echo "  make stats           every statistic in one report"
 echo "  make measure         cycles, CPI, overhead per suite"
-[ -n "$have_riscv" ]     && echo "  make bench-build     reassemble the kernel images"
-[ -n "$have_yosys" ]     && echo "  make synth STAGE=4   area (and fmax with docker)"
-[ -n "$have_yosys" ]     && echo "  make stages          the ladder in one table"
+echo "  make feature FEATURE=branch   one feature across the rung it spans"
+[ -n "$have_riscv" ]     && echo "  make run -C verif/ TEST_DIR=benchmarks/branch_tests TEST=alternating"
+[ -n "$have_yosys" ]     && echo "  make synth STAGE=2   area for one configuration (0..3)"
+[ -n "$have_yosys" ]     && echo "  make stages          the four configurations in one table"
 echo "  make install         install anything missing"
