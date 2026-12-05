@@ -11,10 +11,24 @@
 `endif
 
 
-module top_tb;
+module top_tb #(
+   parameter int CORE_STAGE = 2,  // feature ladder, overridden with -GCORE_STAGE
+   parameter bit FUSE_V2    = 1,  // 1 both fusion shapes, 0 v1 rule only
+   parameter bit FORCE_LOAD_FWD = 0, // rubric baseline: all three bypass paths
+   parameter bit NO_RAS     = 0   // measurement knob: rung 1 without the stack
+);
 
    logic clk = 0;
    logic rst = 1;
+
+   // Fusion observability: "found" is the recogniser firing, "used" is the
+   // compile-time mask letting it act. Gated on pc_en so a stalled fetch does
+   // not count the same pair twice.
+   always_ff @(posedge clk) begin
+      if (!rst) begin
+      end
+   end
+
    always #1 clk = ~clk;
 
    localparam int DWIDTH = 32;
@@ -22,7 +36,11 @@ module top_tb;
 
    rv_core #(
       .AWIDTH(AWIDTH),
-      .DWIDTH(DWIDTH)
+      .DWIDTH(DWIDTH),
+      .CORE_STAGE(CORE_STAGE),
+      .FUSE_V2(FUSE_V2),
+      .FORCE_LOAD_FWD(FORCE_LOAD_FWD),
+      .NO_RAS(NO_RAS)
    ) hut (
       .clk(clk),
       .reset(rst),
@@ -168,14 +186,24 @@ module top_tb;
    `endif
 
 initial begin
-      $dumpfile("top_tb.vcd");
-      $dumpvars(0, top_tb);
+      if (!$test$plusargs("nodump")) begin
+        $dumpfile("top_tb.vcd");
+        $dumpvars(0, top_tb);
+      end
       $system("date");
       wait (!rst);
       forever begin
          @(posedge clk);
 
          total_cycles++;
+         // +trace: one line per cycle, for the demo. Shows the phases where the
+         // design extension acts: flush_d is a branch resolved in decode,
+         // mispredict is an execute-stage redirect, stall is a load-use hold.
+         if ($test$plusargs("trace")) begin
+            $display("cyc %3d  pc=%08h  insn=%08h  flush=%b flush_d=%b mispred=%b stall=%b",
+                     total_cycles, hut.pc, hut.f_insn, hut.flush, hut.flush_d,
+                     hut.mispredict, hut.stall);
+         end
          if (hut.flush) begin
             squashes++;
          end

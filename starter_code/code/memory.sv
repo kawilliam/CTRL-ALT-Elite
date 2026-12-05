@@ -26,7 +26,10 @@ module memory #(
     parameter int AWIDTH = 32,
     parameter int DWIDTH = 32,
     parameter int OWIDTH = 2,
-    parameter logic [31:0] BASE_ADDR = `BASE_ADDR
+    parameter logic [31:0] BASE_ADDR = `BASE_ADDR,
+    // 0: main_memory, the course module, unchanged.
+    // 1: main_memory_dual, which also reads the following word (macro-op fusion).
+    parameter bit DUAL_INSN = 1'b0
 ) (
     input  logic clk,
     input  logic rst,
@@ -37,7 +40,9 @@ module memory #(
     input  logic memren_i,
     input  logic memwren_i,
     input  logic insnen_i,
+    input  logic [AWIDTH-1:0] pc2_i,            // second instruction address (DUAL_INSN)
     output logic [DWIDTH-1:0] insn_o,
+    output logic [DWIDTH-1:0] insn2_o,          // second instruction (DUAL_INSN)
     output logic [DWIDTH-1:0] data_o
 );
 
@@ -65,22 +70,47 @@ module memory #(
         .byteen_o(con_to_mem_bytelane)
     );
 
-    main_memory #(
-        .AWIDTH(AWIDTH),
-        .DWIDTH(DWIDTH),
-        .BASE_ADDR(BASE_ADDR)
-    ) ram (
-        .clk(clk),
-        .rst(rst),
-        .pc_i(pc_i),
-        .addr_i(con_to_mem_addr),
-        .data_i(con_to_mem_data),
-        .bytelane_i(con_to_mem_bytelane),
-        .memren_i(memren_i),
-        .memwren_i(memwren_i),
-        .insnen_i(insnen_i),
-        .insn_o(insn_o),
-        .data_o(mem_to_con_data)
-    );
+    generate
+      if (DUAL_INSN) begin : g_ram_dual
+        main_memory_dual #(
+            .AWIDTH(AWIDTH),
+            .DWIDTH(DWIDTH),
+            .BASE_ADDR(BASE_ADDR)
+        ) ram (
+            .clk(clk),
+            .rst(rst),
+            .pc_i(pc_i),
+            .pc2_i(pc2_i),
+            .addr_i(con_to_mem_addr),
+            .data_i(con_to_mem_data),
+            .bytelane_i(con_to_mem_bytelane),
+            .memren_i(memren_i),
+            .memwren_i(memwren_i),
+            .insnen_i(insnen_i),
+            .insn_o(insn_o),
+            .insn2_o(insn2_o),
+            .data_o(mem_to_con_data)
+        );
+      end else begin : g_ram_single
+        main_memory #(
+            .AWIDTH(AWIDTH),
+            .DWIDTH(DWIDTH),
+            .BASE_ADDR(BASE_ADDR)
+        ) ram (
+            .clk(clk),
+            .rst(rst),
+            .pc_i(pc_i),
+            .addr_i(con_to_mem_addr),
+            .data_i(con_to_mem_data),
+            .bytelane_i(con_to_mem_bytelane),
+            .memren_i(memren_i),
+            .memwren_i(memwren_i),
+            .insnen_i(insnen_i),
+            .insn_o(insn_o),
+            .data_o(mem_to_con_data)
+        );
+        assign insn2_o = '0;
+      end
+    endgenerate
 
 endmodule : memory

@@ -1,0 +1,26 @@
+# librelane configuration for rv_core.
+#
+#   librelane synthesis/librelane/config.yaml
+#
+# Runs yosys -> floorplan -> place -> CTS -> route -> STA against sky130, with
+# buffering and extracted parasitics. The frequency in the final report is the
+# only one in this project that is measured rather than inferred.
+#
+# If your librelane version rejects a key, its own docs name the replacement;
+# the ones below have been stable across recent releases.
+DESIGN_NAME: rv_core
+VERILOG_FILES: dir::code/*.sv
+CLOCK_PORT: clk
+CLOCK_NET: clk
+
+# Start slow on purpose: let the flow close timing, read the real period out of
+# its report, then re-run with a period near that number.
+CLOCK_PERIOD: 20
+
+PDK: sky130A
+STD_CELL_LIBRARY: sky130_fd_sc_hd
+
+# The array is inferred logic, not a macro, so give the placer room.
+FP_SIZING: relative
+FP_CORE_UTIL: 40
+PL_TARGET_DENSITY: 0.55

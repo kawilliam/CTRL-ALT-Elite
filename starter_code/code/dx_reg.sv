@@ -76,7 +76,12 @@ module dx_reg #(
         input logic memwren_i, // Whether to write to memory
         input logic [1:0] wbsel_i, // What to write to reg file - ALU res, mem data, pc+4, or imm
         input logic [AWIDTH-1:0] pred_npc_i, // next PC fetch predicted for this instruction
+        input logic resolved_i, // 1 = this jalr already redirected in D
         input logic [RAS_PTR_BITS-1:0] ras_ptr_i,
+        input logic fused_i,                     // fused pair: compare the addi's source
+        input logic [2:0] br_funct3_i,           // its branch condition
+        input logic [AWIDTH-1:0] br_target_i,    // its redirect target
+        input logic t_first_i,                   // 1 = compares as rs1, 0 = as rs2
 
   // outputs
   output logic [AWIDTH-1:0] pc_o,
@@ -91,7 +96,12 @@ module dx_reg #(
   output logic [4:0] rs2_o,
   output logic [12:0] ctrl_reg_o,
   output logic [AWIDTH-1:0] pred_npc_o,
-  output logic [RAS_PTR_BITS-1:0] ras_ptr_o
+  output logic resolved_o,
+  output logic [RAS_PTR_BITS-1:0] ras_ptr_o,
+  output logic fused_o,
+  output logic [2:0] br_funct3_o,
+  output logic [AWIDTH-1:0] br_target_o,
+  output logic t_first_o
 );
   always_ff @(posedge clk or posedge rst) begin
     if (rst) begin
@@ -107,7 +117,9 @@ module dx_reg #(
       rs2_o <= '0;
       ctrl_reg_o <= '0;
       pred_npc_o <= '0;
+      resolved_o <= 1'b0;
       ras_ptr_o <= '0;
+      fused_o <= 1'b0; br_funct3_o <= '0; br_target_o <= '0; t_first_o <= 1'b0;
     end else if (flush_i || stall_i) begin
       pc_o <= '0;
       imm_o <= '0;
@@ -121,7 +133,9 @@ module dx_reg #(
       rs2_o <= '0;
       ctrl_reg_o <= '0;
       pred_npc_o <= '0;
+      resolved_o <= 1'b0;
       ras_ptr_o <= '0;
+      fused_o <= 1'b0; br_funct3_o <= '0; br_target_o <= '0; t_first_o <= 1'b0;
     end else begin
       pc_o <= pc_i;
       imm_o <= imm_i;
@@ -134,7 +148,10 @@ module dx_reg #(
       rs1_o <= rs1_i;
       rs2_o <= rs2_i;
       pred_npc_o <= pred_npc_i;
+      resolved_o <= resolved_i;
       ras_ptr_o <= ras_ptr_i;
+      fused_o <= fused_i; br_funct3_o <= br_funct3_i;
+      br_target_o <= br_target_i; t_first_o <= t_first_i;
       ctrl_reg_o <= {alusel_i, wbsel_i, memwren_i, memren_i, rs2sel_i, rs1sel_i, regwren_i, immsel_i, pcsel_i};
     end
   end

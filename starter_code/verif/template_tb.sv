@@ -114,7 +114,7 @@ module template_tb;
     /*
      * Failing your own tests is a normal part of design and verification.
      * Learn to read waveforms, it helps, not only in determining functional correctness but also TIMING!!!
-     * Provided for you in wf_signals are a few template files of preloaded signals to help get you started.
+     * A template signal list is not shipped with this project; open the VCD and pick the signals you need.
      * Sometimes you will need to compare an execution diagram to your waveforms, you might have the correct values but at the wrong time.
      * Plan and think about what should happen with your design, write pseudo code for your test bench, and learn to translate it to HDL.
      * Learning to do this is a skill that requires practice that will go a long way to help you with this project (especially as your design becomes more complex).

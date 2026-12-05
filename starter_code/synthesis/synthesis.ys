@@ -8,6 +8,7 @@ verilog_defaults -add -Icode/
 read_slang -D SYNTHESIS -Icode \
     code/frontend_pkg.sv \
     code/pre_decode.sv \
+    code/fuse_detect.sv \
     code/bht.sv \
     code/btb.sv \
     code/ras.sv \
@@ -17,6 +18,7 @@ read_slang -D SYNTHESIS -Icode \
     code/fetch.sv \
     code/igen.sv \
     code/main_memory.sv \
+    code/main_memory_dual.sv \
     code/memory.sv \
     code/memory_controller.sv \
     code/control.sv \
