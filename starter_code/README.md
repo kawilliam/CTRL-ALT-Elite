@@ -32,10 +32,12 @@ hand. From `starter_code/`:
 ```bash
 make install     # install what is missing (brew formulas, toolchain, OpenSTA image)
 make tools       # what is installed, and what each missing tool disables
-make test        # the 69-test suite (needs verilator)
+make test        # the 75-test suite (needs verilator)
 make measure     # cycles, CPI, overhead, geomean speedup per suite
-make synth STAGE=4      # sky130 area, and fmax when docker is available
-make stages      # the feature ladder in one table: cycles + area + fmax
+make stats       # every statistic in one report
+make feature FEATURE=branch   # one feature, measured across the rung it spans
+make synth STAGE=2            # sky130 area for one configuration
+make stages      # the four configurations in one table: cycles, CPI, area
 make everything  # all of the above, instructor suite included
 ```
 
