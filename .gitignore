@@ -10,3 +10,6 @@ starter_code/verif/sim_out.tmp
 
 # local agent instructions, not part of the project
 AGENTS.md
+
+# working documents: report sources, build specs, generated PDFs
+docs/
