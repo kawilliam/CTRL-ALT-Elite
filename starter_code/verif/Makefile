@@ -13,6 +13,7 @@ OBJ_DIR         = $(VERIF_DIR)/obj_dir_$(TOP_MODULE)
 VERILATOR ?= verilator
 # CORE_STAGE for the feature ladder (see code/rv_core.sv)
 STAGE ?= 2
+LOAD_FWD ?= 0
 FUSE_V2 ?= 1
 
 # Tracing Flags: Pass DT=1 or DT=2 on CLI
@@ -94,6 +95,7 @@ compile-tb: $(SIM_DIR)
 		-DSIMULATION \
 		-GCORE_STAGE=$(STAGE) \
 		-GFUSE_V2=$(FUSE_V2) \
+		-GFORCE_LOAD_FWD=$(LOAD_FWD) \
 		-DMEM_DEPTH=1048576 \
 		$(TRACE_FLAGS) \
 		$(TB_SRC) \

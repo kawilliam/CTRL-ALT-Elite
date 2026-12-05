@@ -30,6 +30,10 @@ module rv_core
   //   1 + pre-decoder            4 + load-use forwarding
   //   2 + BHT/BTB                5 + jalr in decode (shipped)
   parameter int CORE_STAGE = `CORE_STAGE_DEFAULT,
+  // The stage-4 rubric compares against a baseline with all three bypass paths
+  // enabled. Rung 0 has two of them; setting this adds the load-use path without
+  // changing the ladder, so a comparison can use the rubric's baseline.
+  parameter bit FORCE_LOAD_FWD = 1'b0,
   parameter bit FUSE_V2    = `FUSE_V2_DEFAULT
 )(
   input logic clk,
@@ -227,7 +231,7 @@ module rv_core
     localparam bit F_PREDICT   = (CORE_STAGE >= 1);  // g_predict
     localparam bit F_RAS       = (CORE_STAGE >= 1);  // g_ras
     localparam bit F_EARLY_RES = (CORE_STAGE >= 2);  // g_early_res
-    localparam bit F_LOAD_FWD  = (CORE_STAGE >= 2);  // g_load_fwd
+    localparam bit F_LOAD_FWD  = FORCE_LOAD_FWD || (CORE_STAGE >= 2);  // g_load_fwd
     localparam bit F_MACRO_OP  = (CORE_STAGE >= 3);  // g_macro_op
 
     // jalr resolves in decode as part of early resolution: both are "finish the
