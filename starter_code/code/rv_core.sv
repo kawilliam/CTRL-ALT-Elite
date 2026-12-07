@@ -323,107 +323,53 @@ module rv_core
     
     
 
-    generate
-      if (F_PREDECODE) begin : g_predecode
-        pre_decode #(
-            .AWIDTH(32),
-            .DWIDTH(32)
-        ) pre_decode1_inst (
-          .insn_i(f_insn),
-          .pc_i(pc),
-          .is_insn_i(is_insn_en),
-          .target_o(pre_target),
-          .ra_o(pre_ra),
-          .cfit_o(pre_cfi),
-          .is_call_o(pre_en_call),
-          .is_ret_o(pre_en_ret),
-          .is_redir_o(pre_en_redir)
-        );
-      end else begin : g_predecode_off
-      // Stage 0: no pre-decode. jal resolves in execute, as it did originally.
-      assign pre_target  = '0;
-      assign pre_ra      = '0;
-      assign pre_cfi     = CFI_NONE;
-      assign pre_en_call = 1'b0;
-      assign pre_en_ret  = 1'b0;
-      assign pre_en_redir = 1'b0;
-      end
-    endgenerate
+  pre_decode #(
+      .AWIDTH(32),
+      .DWIDTH(32)
+  ) pre_decode1_inst (
+    .insn_i(f_insn),
+    .pc_i(pc),
+    .is_insn_i(is_insn_en),
+    .target_o(pre_target),
+    .ra_o(pre_ra),
+    .cfit_o(pre_cfi),
+    .is_call_o(pre_en_call),
+    .is_ret_o(pre_en_ret),
+    .is_redir_o(pre_en_redir)
+  );
 
     // Macro-op detector. Off unless CORE_STAGE selects it, so the default build
     // contains no fusion logic at all.
-    generate
-      if (F_MACRO_OP) begin : g_macro_op
-        fuse_detect #(
-            .AWIDTH(32),
-            .DWIDTH(32),
-            .V2(FUSE_V2)
-        ) fuse_detect1 (
-          .insn_a_i   (f_insn),
-          .insn_b_i   (f_insn2),
-          .pc_i       (pc),
-          .is_insn_i  (is_insn_en),
-          .fused_o    (fuse_found),
-          .stride8_o  (fuse_stride8),
-          .rs2_o      (fuse_rs2),
-          .t_first_o  (fuse_t_first),
-          .br_funct3_o(fuse_funct3),
-          .br_target_o(fuse_target),
-          .br_imm_o   (fuse_imm)
-        );
-      end else begin : g_macro_op_off
-        assign fuse_found = 1'b0;
-        assign fuse_stride8 = 1'b0;
-        assign fuse_rs2 = 5'd0;
-        assign fuse_t_first = 1'b0;
-        assign fuse_funct3 = 3'd0;
-        assign fuse_target = '0;
-        assign fuse_imm = '0;
-      end
-    endgenerate
 
     // BHT: direction of conditional branches, trained in execute
-    generate
-      if (F_PREDICT) begin : g_bht
-        bht #(
-            .AWIDTH(32),
-            .INDEX_BITS(6)
-        ) bht1 (
-          .clk(clk),
-          .rst(reset),
-          .pc_i(bht_pc),
-          .update_i((dx_opcode == `B_TYPE) || dx_fused),
-          .update_pc_i(dx_fused ? dx_pc + 32'd4 : dx_pc),
-          .update_taken_i(dx_fused ? e_fuse_taken : e_brtaken),
-          .taken_o(bht_taken)
-        );
-      end else begin : g_bht_off
-        assign bht_taken = 1'b0;
-      end
-    endgenerate
+  bht #(
+      .AWIDTH(32),
+      .INDEX_BITS(6)
+  ) bht1 (
+    .clk(clk),
+    .rst(reset),
+    .pc_i(bht_pc),
+    .update_i((dx_opcode == `B_TYPE) || dx_fused),
+    .update_pc_i(dx_fused ? dx_pc + 32'd4 : dx_pc),
+    .update_taken_i(dx_fused ? e_fuse_taken : e_brtaken),
+    .taken_o(bht_taken)
+  );
 
     // BTB: targets of jalr, written in execute
-    generate
-      if (F_PREDICT) begin : g_btb
-        btb #(
-            .AWIDTH(32),
-            .INDEX_BITS(6)
-        ) btb1 (
-          .clk(clk),
-          .rst(reset),
-          .pc_i(pc),
-          .update_i(e_pcsel),
-          .update_pc_i(dx_pc),
-          .update_target_i(e_res),
-          .hit_o(btb_hit_raw),
-          .target_o(btb_target)
-        );
-        assign btb_hit = BTB_ENABLE & btb_hit_raw;   // probe mask lives with the unit
-      end else begin : g_btb_off
-        assign btb_hit    = 1'b0;
-        assign btb_target = '0;
-      end
-    endgenerate
+  btb #(
+      .AWIDTH(32),
+      .INDEX_BITS(6)
+  ) btb1 (
+    .clk(clk),
+    .rst(reset),
+    .pc_i(pc),
+    .update_i(e_pcsel),
+    .update_pc_i(dx_pc),
+    .update_target_i(e_res),
+    .hit_o(btb_hit_raw),
+    .target_o(btb_target)
+  );
+  assign btb_hit = BTB_ENABLE & btb_hit_raw;   // probe mask lives with the unit
 
 
     // ---------- RAS (rung 1) ---------- //
@@ -440,52 +386,39 @@ module rv_core
     // passing, including calls-mispredict. It stays because it costs one OR
     // gate and keeps the restore correct if the fetch depth grows or the gate
     // changes.
-    generate
-      if (F_RAS) begin : g_ras
-        assign ras_push = pre_en_call && is_insn_en && pc_en;
-        assign ras_pop  = pre_en_ret  && is_insn_en && pc_en && !ras_empty;
-        assign use_ras  = pre_en_ret && !ras_empty;
-        assign use_btb  = (pre_cfi == CFI_JALR) && !use_ras && btb_hit;
+  assign ras_push = pre_en_call && is_insn_en && pc_en;
+  assign ras_pop  = pre_en_ret  && is_insn_en && pc_en && !ras_empty;
+  assign use_ras  = pre_en_ret && !ras_empty;
+  assign use_btb  = (pre_cfi == CFI_JALR) && !use_ras && btb_hit;
 
-        // Pointer after this instruction's own push or pop: that is the value a
-        // redirect to this instruction must restore, because the instruction
-        // itself is not re-executed.
-        always_comb begin
-            f_ras_ptr = ras_ptr;
-            if (ras_pop && !ras_push)
-                f_ras_ptr = ras_ptr - 1'b1;
-            else if (ras_push && !ras_pop && (ras_ptr != RAS_DEPTH[RAS_PTR_BITS-1:0]))
-                f_ras_ptr = ras_ptr + 1'b1;
-        end
+  // Pointer after this instruction's own push or pop: that is the value a
+  // redirect to this instruction must restore, because the instruction
+  // itself is not re-executed.
+  always_comb begin
+      f_ras_ptr = ras_ptr;
+      if (ras_pop && !ras_push)
+          f_ras_ptr = ras_ptr - 1'b1;
+      else if (ras_push && !ras_pop && (ras_ptr != RAS_DEPTH[RAS_PTR_BITS-1:0]))
+          f_ras_ptr = ras_ptr + 1'b1;
+  end
 
-        ras #(
-            .AWIDTH(32),
-            .DWIDTH(32),
-            .DEPTH(RAS_DEPTH),
-            .PTR_BITS(RAS_PTR_BITS)
-        ) ras1 (
-          .clk(clk),
-          .rst(reset),
-          .push_en_i(ras_push),
-          .push_a_i(pre_ra),
-          .pop_en_i(ras_pop),
-          .rstr_en_i(mispredict | flush_d),
-          .rstr_ptr_i(flush_d ? fd_ras_ptr : dx_ras_ptr),
-          .target_o(ras_target),
-          .em_flag_o(ras_empty),
-          .ptr_o(ras_ptr)
-        );
-      end else begin : g_ras_off
-        assign ras_push   = 1'b0;
-        assign ras_pop    = 1'b0;
-        assign use_ras    = 1'b0;
-        assign use_btb    = (pre_cfi == CFI_JALR) && btb_hit;
-        assign f_ras_ptr  = '0;
-        assign ras_target = '0;
-        assign ras_empty  = 1'b1;
-        assign ras_ptr    = '0;
-      end
-    endgenerate
+  ras #(
+      .AWIDTH(32),
+      .DWIDTH(32),
+      .DEPTH(RAS_DEPTH),
+      .PTR_BITS(RAS_PTR_BITS)
+  ) ras1 (
+    .clk(clk),
+    .rst(reset),
+    .push_en_i(ras_push),
+    .push_a_i(pre_ra),
+    .pop_en_i(ras_pop),
+    .rstr_en_i(mispredict | flush_d),
+    .rstr_ptr_i(flush_d ? fd_ras_ptr : dx_ras_ptr),
+    .target_o(ras_target),
+    .em_flag_o(ras_empty),
+    .ptr_o(ras_ptr)
+  );
 
     // ---------- F/D ---------- //
     // F/D instantiation
@@ -622,24 +555,14 @@ module rv_core
     // time, which is what dx_resolved suppresses.
     wire d_is_jalr = (d_opcode == `I_TYPE_JALR) && F_JALR_D;
 
-    generate
-      if (F_EARLY_RES) begin : g_early_res
-        assign d_npc = d_is_jalr ? (d_br_rs1 + d_imm)
-                     : d_brtaken ? (d_pc + d_imm)
-                     :             (d_pc + 32'd4);
+  assign d_npc = d_is_jalr ? (d_br_rs1 + d_imm)
+               : d_brtaken ? (d_pc + d_imm)
+               :             (d_pc + 32'd4);
 
-        // Disagreement with the prediction registered with this instruction.
-        // Suppressed while the hazard logic holds D, when the operand is not final.
-        assign mispredict_d = (d_opcode == `B_TYPE || d_is_jalr) && !hazard && (fd_pred_npc != d_npc);
-        assign flush_d      = mispredict_d;
-      end else begin : g_late_res
-        // Stages 0-2: conditional branches resolve in execute, as they did before
-        // the early-resolution experiment.
-        assign d_npc        = '0;
-        assign mispredict_d = 1'b0;
-        assign flush_d      = 1'b0;
-      end
-    endgenerate
+  // Disagreement with the prediction registered with this instruction.
+  // Suppressed while the hazard logic holds D, when the operand is not final.
+  assign mispredict_d = (d_opcode == `B_TYPE || d_is_jalr) && !hazard && (fd_pred_npc != d_npc);
+  assign flush_d      = mispredict_d;
 
     wire d_jalr_resolved = F_JALR_D && mispredict_d && d_is_jalr;
 
@@ -720,18 +643,9 @@ module rv_core
     // no memory-data case, and that omission is the only reason the load-use stall
     // exists. The memory is combinational, so m_data_o is valid in M.
     wire [31:0] m_fwd_data;
-    generate
-      if (F_LOAD_FWD) begin : g_load_fwd
-        assign m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
-        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
-        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
-      end else begin : g_no_load_fwd
-        // A load supplies no forwardable data in M, so it waits for writeback.
-        assign m_fwd_data = xm_wdata;
-        assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1) && !`X_M[`MEMREN];
-        assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2) && !`X_M[`MEMREN];
-      end
-    endgenerate
+  assign m_fwd_data = `X_M[`MEMREN] ? m_data_o : xm_wdata;
+  assign mx_rs1 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs1);
+  assign mx_rs2 = `X_M[`REGWREN] && (xm_rd != 5'd0) && (xm_rd == dx_rs2);
 
     assign wx_rs1 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs1);
     assign wx_rs2 = `M_W[`REGWREN] && (mw_rd != 5'd0) && (mw_rd == dx_rs2);
@@ -766,36 +680,16 @@ module rv_core
     // Conditional branches are resolved in D (see the early-resolution block), so
     // only jal/jalr and fused pairs are still checked here. Leaving B_TYPE in
     // makes the X-stage redirect win over the D-stage one and cancels the gain.
-    generate
-      if (F_EARLY_RES) begin : g_ctrl_d
-        assign e_ctrl = (e_pcsel && !dx_resolved) || dx_fused;   // fused pairs resolve here
-      end else begin : g_ctrl_x
-        // Every branch reaches here, taken or not: a branch predicted taken but
-        // not taken must still be checked, or fetch stays on the wrong path.
-        // J_TYPE is listed explicitly: with the pre-decoder disabled, jal has no
-        // other redirect path, and nothing else sets e_pcsel for it.
-        assign e_ctrl = (dx_opcode == `B_TYPE) || (dx_opcode == `J_TYPE) || e_pcsel || dx_fused;
-      end
-    endgenerate
+  assign e_ctrl = (e_pcsel && !dx_resolved) || dx_fused;   // fused pairs resolve here
 
 
 
     // Where does the program really go next? Conditional branches no longer reach
     // here -- they resolve in D -- so this only covers jal and jalr.
-    generate
-      if (F_EARLY_RES) begin : g_npc_d
-        // Branches resolved in D never need this; it covers jal and jalr.
-        assign e_npc = (e_fuse_taken) ? dx_br_target
-                     : (e_brtaken || e_pcsel) ? e_res
-                     : dx_pc + (dx_fused ? 32'd8 : 32'd4);
-      end else begin : g_npc_x
-        // Stages 0-2 also resolve branches and jal here, so a not-taken branch
-        // must still fall through to pc+4 while jal takes the ALU target.
-        assign e_npc = (e_fuse_taken) ? dx_br_target
-                     : (e_brtaken || e_pcsel || (dx_opcode == `J_TYPE))
-                       ? e_res : dx_pc + (dx_fused ? 32'd8 : 32'd4);
-      end
-    endgenerate
+  // Branches resolved in D never need this; it covers jal and jalr.
+  assign e_npc = (e_fuse_taken) ? dx_br_target
+               : (e_brtaken || e_pcsel) ? e_res
+               : dx_pc + (dx_fused ? 32'd8 : 32'd4);
 
     // Fused compare. The addi's result is in e_res; the branch's other operand is
     // forwarded register data. dx_t_first says which side of the comparison the
@@ -803,33 +697,6 @@ module rv_core
     // inverts BLT/BGE, which is what the mirrored form needs.
     logic fuse_breq, fuse_brlt, fused_brtaken;
 
-    generate
-      if (F_MACRO_OP) begin : g_fuse_cmp
-        branch_control #(.DWIDTH(DWIDTH)) fuse_cmp (
-          .opcode_i(`B_TYPE),
-          .funct3_i(dx_br_funct3),
-          .rs1_i(dx_t_first ? e_res   : fwd_rs2),
-          .rs2_i(dx_t_first ? fwd_rs2 : e_res),
-          .breq_o(fuse_breq),
-          .brlt_o(fuse_brlt)
-        );
-        always_comb begin
-          unique case (dx_br_funct3)
-            `F3_BEQ:  fused_brtaken =  fuse_breq;
-            `F3_BNE:  fused_brtaken = !fuse_breq;
-            `F3_BLT:  fused_brtaken =  fuse_brlt;
-            `F3_BLTU: fused_brtaken =  fuse_brlt;
-            `F3_BGE:  fused_brtaken = !fuse_brlt;
-            `F3_BGEU: fused_brtaken = !fuse_brlt;
-            default:  fused_brtaken =  1'b0;
-          endcase
-        end
-      end else begin : g_fuse_cmp_off
-        assign fuse_breq = 1'b0;
-        assign fuse_brlt = 1'b0;
-        assign fused_brtaken = 1'b0;
-      end
-    endgenerate
 
     assign e_fuse_taken = dx_fused && fused_brtaken;
 
@@ -970,16 +837,9 @@ module rv_core
     // With the load-use fix, a pair stalls only when the consumer needs the value
     // in D (a branch or jalr being compared there); everything else forwards from
     // M via m_fwd_data. Without it, any load-use pair stalls a cycle.
-    generate
-      if (F_LOAD_FWD) begin : g_haz_narrow
-        wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
-        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
-                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
-      end else begin : g_haz_stall
-        assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0)
-                             && ((dx_rd == d_rs1) || (dx_rd == rf_rs2 && d_opcode != `S_TYPE));
-      end
-    endgenerate
+  wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
+  assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
+                       && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
     // wire hazard_x = `D_X[`REGWREN] && (dx_rd != 5'd0) && ((dx_rd == d_rs1) || (dx_rd == d_rs2));
     // wire hazard_m = `X_M[`REGWREN] && (xm_rd != 5'd0) && ((xm_rd == d_rs1) || (xm_rd == d_rs2));
     // wire hazard_w = `M_W[`REGWREN] && (mw_rd != 5'd0) && ((mw_rd == d_rs1) || (mw_rd == d_rs2));
