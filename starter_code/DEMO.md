@@ -59,17 +59,23 @@ Everything below runs from `starter_code/`.
 
 | testbench | what it establishes | checks |
 |---|---|---|
-| `code/testbenches/alu_tb.sv` | ALU results and flags | — |
-| `code/testbenches/branch_control_tb.sv` | comparator outcomes | — |
-| `code/testbenches/control_tb.sv` | control-word decode | — |
-| `code/testbenches/decode_tb.sv` | field extraction and immediates | — |
-| `code/testbenches/fetch_tb.sv` | PC advance and redirect | — |
-| `code/testbenches/igen_tb.sv` | immediate generation | — |
-| `code/testbenches/pipeline_blocks_tb.sv` | register-file and register blocks | — |
+| `code/testbenches/alu_tb.sv` | ALU results and flags | 36 |
+| `code/testbenches/branch_control_tb.sv` | comparator outcomes | 10 |
+| `code/testbenches/igen_tb.sv` | immediate generation | 15 |
+| `code/testbenches/stall_flush_logic_tb.sv` | stall and flush generation | 4 |
+| `code/testbenches/writeback_tb.sv` | writeback selection | 5 |
 | `code/testbenches/pre_decode_tb.sv` | target, call and return classification | 27 |
 | `code/testbenches/ras_tb.sv` | push, pop, empty, saturating overflow, restore | 38 |
 | `verif/top_tb.sv` | runs a program image, reports cycles/stalls/squashes | — |
 | `verif/rv_official_tb.sv` | runs the official instruction tests | — |
+
+Four testbenches that shipped with the course are not listed: `control_tb`,
+`decode_tb`, `fetch_tb` and `pipeline_blocks_tb` describe a different port map
+(`insn_o` on fetch, `imm_o` on decode, a `dx_reg` without `resolved_o`, and
+`pcsel` asserted for `jal`). This core splits fetch from the instruction array,
+resolves `jal` ahead of execute, and added `resolved_o` to suppress the second
+redirect, so those four no longer describe it and were removed rather than
+edited into agreement.
 
 The pattern that matters in the answer: every feature suite has three programs
 where the feature helps and one where it cannot, and the fourth is a control.
