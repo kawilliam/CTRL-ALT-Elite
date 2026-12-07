@@ -1,0 +1,26 @@
+# build artifacts and documents that live outside version control
+*.zip
+docs/*.pdf
+docs/*.tex
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc
+*.vcd
+obj_dir_*/
+synth.v
+synth.json
+synth_nomem.v
+synth_nomem.json
+.DS_Store
+out.txt
+*_results.txt
+rv_core_show.dot
+*.dot
+verif/_results*
+# per-test build products: only the .c/.txt source and the .x image are tracked
+*.elf
+*.bin
+*.raw
+*.objdmp
+code/benchmarks/**/*.s
