@@ -131,6 +131,27 @@ module rv_core
     localparam int RAS_DEPTH = 8;
     localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
 
+    // Predictor configuration
+    // Defaults below; each can be overridden at build time with a define, e.g.
+    //   make sim TEST_DIR=branch-prediction EXTRA_FLAGS='-DBHT_INDEX_BITS=8 -DBHT_WAYS=2'
+    `ifndef BHT_INDEX_BITS
+        `define BHT_INDEX_BITS 6
+    `endif
+    `ifndef BHT_WAYS
+        `define BHT_WAYS 1
+    `endif
+    `ifndef BHT_CTR_BITS
+        `define BHT_CTR_BITS 2
+    `endif
+    `ifndef BTB_INDEX_BITS
+        `define BTB_INDEX_BITS 6
+    `endif
+
+    localparam int BHT_INDEX_BITS = `BHT_INDEX_BITS;  // 2^6 = 64 counters in total
+    localparam int BHT_WAYS = `BHT_WAYS;              // 1 = direct-mapped (bht), 2 = 2-way LRU (bht_2way)
+    localparam int BHT_CTR_BITS = `BHT_CTR_BITS;      // 2 or 3-bit saturating counters
+    localparam int BTB_INDEX_BITS = `BTB_INDEX_BITS;  // 2^6 = 64 entries
+
     logic bht_taken;                  // BHT: branch at pc predicted taken
     logic btb_hit;                    // BTB: pc has a stored target
     logic [AWIDTH-1:0] btb_target;    // BTB: stored target for pc
@@ -235,23 +256,42 @@ module rv_core
     );
 
     // BHT: direction of conditional branches, trained in execute
-    bht #(
-        .AWIDTH(32),
-        .INDEX_BITS(6)
-    ) bht1 (
-      .clk(clk),
-      .rst(reset),
-      .pc_i(pc),
-      .update_i(dx_opcode == `B_TYPE),
-      .update_pc_i(dx_pc),
-      .update_taken_i(e_brtaken),
-      .taken_o(bht_taken)
-    );
+    generate
+        if (BHT_WAYS == 2) begin : g_bht
+            bht_2way #(
+                .AWIDTH(32),
+                .INDEX_BITS(BHT_INDEX_BITS),
+                .CTR_BITS(BHT_CTR_BITS)
+            ) bht1 (
+              .clk(clk),
+              .rst(reset),
+              .pc_i(pc),
+              .update_i(dx_opcode == `B_TYPE),
+              .update_pc_i(dx_pc),
+              .update_taken_i(e_brtaken),
+              .taken_o(bht_taken)
+            );
+        end else begin : g_bht
+            bht #(
+                .AWIDTH(32),
+                .INDEX_BITS(BHT_INDEX_BITS),
+                .CTR_BITS(BHT_CTR_BITS)
+            ) bht1 (
+              .clk(clk),
+              .rst(reset),
+              .pc_i(pc),
+              .update_i(dx_opcode == `B_TYPE),
+              .update_pc_i(dx_pc),
+              .update_taken_i(e_brtaken),
+              .taken_o(bht_taken)
+            );
+        end
+    endgenerate
 
     // BTB: targets of jalr, written in execute
     btb #(
         .AWIDTH(32),
-        .INDEX_BITS(6)
+        .INDEX_BITS(BTB_INDEX_BITS)
     ) btb1 (
       .clk(clk),
       .rst(reset),

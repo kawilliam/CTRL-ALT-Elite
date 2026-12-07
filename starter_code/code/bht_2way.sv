@@ -1,0 +1,107 @@
+/*
+ * Module: bht_2way
+ *
+ * Description: 2-way set-associative BHT with LRU replacement.
+ *              Same ports and parameters as bht. INDEX_BITS sets the total
+ *              number of counters (2^INDEX_BITS), split into 2^(INDEX_BITS-1)
+ *              sets of 2 ways, so it is the same size as a bht with the same
+ *              INDEX_BITS.
+ *
+ * Inputs:
+ * 1) clk
+ * 2) rst signal
+ * 3) fetch program counter pc_i
+ * 4) update enable update_i (a conditional branch is in execute)
+ * 5) program counter of that branch update_pc_i
+ * 6) its real outcome update_taken_i
+ * Outputs:
+ * 1) predicted direction taken_o
+ */
+
+`include "constants.svh"
+
+module bht_2way #(
+    parameter int AWIDTH = 32,
+    parameter int INDEX_BITS = 6,         // 2^6 = 64 counters in total
+    parameter int CTR_BITS = 2            // 2 or 3-bit saturating counters
+)(
+    // inputs
+    input logic clk,
+    input logic rst,
+    input logic [AWIDTH-1:0] pc_i,
+    input logic update_i,
+    input logic [AWIDTH-1:0] update_pc_i,
+    input logic update_taken_i,
+
+    // outputs
+    output logic taken_o
+);
+    localparam int SET_BITS = INDEX_BITS - 1;
+    localparam int SETS = 1 << SET_BITS;
+    localparam int TAG_BITS = 8;
+
+    logic [TAG_BITS-1:0] tags [SETS][2];  // upper PC bits of the stored PC
+    logic valid [SETS][2];                // way has been written
+    logic [CTR_BITS-1:0] states [SETS][2];// state register: one FSM per way
+    logic lru [SETS];                     // way to replace next in each set
+    logic [SET_BITS-1:0] rd_set;          // set read by fetch
+    logic [SET_BITS-1:0] wr_set;          // set trained by execute
+    logic [CTR_BITS-1:0] cur_state;       // state of the FSM being trained
+    logic [CTR_BITS-1:0] next_state;      // its next state
+
+    // Set number for a PC: bits [SET_BITS+1:2], i.e. PC[6:2] for 32 sets.
+    // The tag is the 8 PC bits just above the set number.
+    assign rd_set = pc_i[SET_BITS+1:2];
+    assign wr_set = update_pc_i[SET_BITS+1:2];
+
+    // Fetch: does either way of the set belong to this PC?
+    logic rd_hit0, rd_hit1;
+    assign rd_hit0 = valid[rd_set][0] && (tags[rd_set][0] == pc_i[SET_BITS+2 +: TAG_BITS]);
+    assign rd_hit1 = valid[rd_set][1] && (tags[rd_set][1] == pc_i[SET_BITS+2 +: TAG_BITS]);
+
+    // Output logic: predict taken if the matching way's counter is in its taken half
+    assign taken_o = (rd_hit0 && states[rd_set][0][CTR_BITS-1]) ||
+                     (rd_hit1 && states[rd_set][1][CTR_BITS-1]);
+
+    // Execute: does either way of the set belong to the branch being trained?
+    logic wr_hit0, wr_hit1;
+    logic wr_way;                         // way that gets trained
+    assign wr_hit0 = valid[wr_set][0] && (tags[wr_set][0] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
+    assign wr_hit1 = valid[wr_set][1] && (tags[wr_set][1] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
+
+    // Train the way that hits; on a miss, replace the least recently used way
+    assign wr_way = wr_hit1 ? 1'b1 : wr_hit0 ? 1'b0 : lru[wr_set];
+
+    // Next-state logic
+    // On a miss the replaced way starts cold (strong not taken) and applies
+    // only this branch's outcome.
+    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : '0;
+
+    generate
+        if (CTR_BITS == 3) begin : g_ctr
+            sat_counter_3bit ctr (.state_i(cur_state), .taken_i(update_taken_i), .next_state_o(next_state));
+        end else begin : g_ctr
+            sat_counter_2bit ctr (.state_i(cur_state), .taken_i(update_taken_i), .next_state_o(next_state));
+        end
+    endgenerate
+
+    // State register: reset to strong not taken, advance when a branch is trained.
+    // The trained way becomes the most recently used, so the other way is next to go.
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (int i = 0; i < SETS; i++) begin
+                states[i][0] <= '0;
+                states[i][1] <= '0;
+                valid[i][0]  <= 1'b0;
+                valid[i][1]  <= 1'b0;
+                lru[i]       <= 1'b0;
+            end
+        end else if (update_i) begin
+            states[wr_set][wr_way] <= next_state;
+            tags[wr_set][wr_way]   <= update_pc_i[SET_BITS+2 +: TAG_BITS];
+            valid[wr_set][wr_way]  <= 1'b1;
+            lru[wr_set]            <= ~wr_way;
+        end
+    end
+
+endmodule : bht_2way
