@@ -2,7 +2,7 @@
 # Stage area and timing on a laptop, without librelane.
 #
 # Area from yosys; timing from OpenSTA in Docker (yosys 0.71's `sta` is a stub).
-# Appends one row per stage to synthesis/fmax.csv, which stage_sweep.py reads.
+# Appends one row to synthesis/fmax.csv.
 #
 # The frequency is structural, not silicon: no fanout buffering and no wire
 # loads, so one gate can report tens of ns. Use it to see which path is
@@ -14,7 +14,6 @@
 # see the substitutions below. Both rewrites are semantically identical.
 
 set -e
-STAGE="${1:-6}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 
 # Preflight. The toolchain is deliberately not vendored, so say what is missing
@@ -69,7 +68,7 @@ fuse_detect.sv main_memory_dual.sv"
 
 cat > "$WORK/synth.ys" <<YS
 verilog_defaults -add -I.
-read_verilog -sv -D SYNTHESIS -D CORE_STAGE_DEFAULT=$STAGE $SRCS
+read_verilog -sv -D SYNTHESIS $SRCS
 hierarchy -check -top rv_core
 proc; opt
 memory; opt
@@ -93,7 +92,7 @@ if [ -z "$area" ]; then
     echo "synthesis failed (work dir kept: $WORK)"; exit 1
 fi
 
-echo "stage $STAGE: area ${area} um^2, cells ${cells:-?}"
+echo "area ${area} um^2, cells ${cells:-?}"
 
 fmax=""; pmin=""; netlist=""
 if [ "${NO_STA:-0}" != "1" ] && command -v docker >/dev/null 2>&1; then
@@ -122,7 +121,7 @@ fi
 csv="$REPO/synthesis/fmax.csv"
 [ -f "$csv" ] || echo "stage,script,area_um2,cells,fmax_mhz,period_min_ns" > "$csv"
 # replace any previous row for this stage, so re-running does not accumulate
-grep -v "^${STAGE}," "$csv" > "$csv.tmp" && mv "$csv.tmp" "$csv"
-echo "$STAGE,${netlist},${area},${cells:-},${fmax},${pmin}" >> "$csv"
+grep -v "^final," "$csv" > "$csv.tmp" && mv "$csv.tmp" "$csv"
+echo "final,${netlist},${area},${cells:-},${fmax},${pmin}" >> "$csv"
 echo "recorded in synthesis/fmax.csv"
 rm -rf "$WORK"

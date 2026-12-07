@@ -99,9 +99,8 @@ def main():
     print(f"source: {os.path.relpath(args.results, REPO)}")
     summaries = {}
     for key, title in (("graded", "GRADER TESTS (the graded workloads)"),
-                       ("branch", "BRANCH TESTS"),
-                       ("macro_op", "MACRO-OP TESTS"),
-                       ("ras", "RAS TESTS")):
+                       ("branch_ras", "BRANCH AND RAS TESTS"),
+                       ("macro_op", "MACRO-OP TESTS")):
         if groups[key]:
             summaries[key] = report(title, groups[key])
     if groups["directed"] and (args.all or not summaries):

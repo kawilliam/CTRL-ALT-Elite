@@ -10,34 +10,12 @@
 
 `include "constants.svh"
 
-// Default stage for elaboration. Simulation overrides the parameter with
-// -GCORE_STAGE (see verif/Makefile); synthesis has no -G, so it sets this
-// macro instead (synthesis/fmax_sweep.sh does it for you).
-`ifndef FUSE_V2_DEFAULT
-  `define FUSE_V2_DEFAULT 1
-`endif
-`ifndef CORE_STAGE_DEFAULT
-  `define CORE_STAGE_DEFAULT 2
-`endif
-
 module rv_core
   import frontend_pkg::*;
 #(
   parameter int AWIDTH = 32,
-  parameter int DWIDTH = 32,
-  // Stage ladder: rebuilds the core at any point in its history.
-  //   0 bare pipeline            3 + early resolution
-  //   1 + pre-decoder            4 + load-use forwarding
-  //   2 + BHT/BTB                5 + jalr in decode (shipped)
-  parameter int CORE_STAGE = `CORE_STAGE_DEFAULT,
-  // The stage-4 rubric compares against a baseline with all three bypass paths
-  // enabled. Rung 0 has two of them; setting this adds the load-use path without
-  // changing the ladder, so a comparison can use the rubric's baseline.
-  parameter bit FORCE_LOAD_FWD = 1'b0,
-  // Disables only the return stack, so its contribution inside rung 1 can be
-  // measured on its own. Not a ladder rung: a measurement knob.
-  parameter bit NO_RAS = 1'b0,
-  parameter bit FUSE_V2    = `FUSE_V2_DEFAULT
+  parameter int DWIDTH = 32
+  // Shipped configuration; the ladder that produced it is on a branch.
 )(
   input logic clk,
   input logic reset,
@@ -52,21 +30,6 @@ module rv_core
     // fusion payload, fetch -> D -> X
     logic              dx_resolved;
 
-    // Macro-op fusion. Off by default; CORE_STAGE 6 selects the configuration
-    // that demonstrates it. The pair occupies one slot: the branch rides in D
-    // with the addi's source as its second operand, so the addi never issues.
-    logic        fuse_found, fuse_stride8, fuse_t_first;
-    logic [4:0]  fuse_rs2;
-    logic [2:0]  fuse_funct3;
-    logic [31:0] fuse_target, fuse_imm;
-    logic        fd_fused, dx_fused, e_fuse_taken;
-    logic        fd_t_first, dx_t_first;
-    logic [4:0]  fd_br_rs2;
-    logic [2:0]  fd_br_funct3, dx_br_funct3;
-    logic [31:0] fd_br_target, dx_br_target;
-    logic [AWIDTH-1:0] bht_pc;
-    logic        fuse_bp_taken;
-    logic [DWIDTH-1:0] f_insn2;       // second word from the memory, fusion only
 
     logic [AWIDTH-1:0] f_pc;          // next-PC input to fetch
     logic [AWIDTH-1:0] pc;            // current PC
@@ -85,9 +48,6 @@ module rv_core
     logic [4:0] d_rs1;                // source register 1
     logic [4:0] d_rs2;                // source register 2
     logic [4:0] rf_rs2;               // register file read
-    // A fused pair decodes as its addi, whose rs2 field is an immediate. The
-    // comparison needs the branch's other operand instead.
-    wire  [4:0] d_rs2_eff = fd_fused ? fd_br_rs2 : d_rs2;
     logic [6:0] d_funct7;             // funct7 field
     logic [2:0] d_funct3;             // funct3 field
     logic [DWIDTH-1:0] d_imm;         // immediate
@@ -203,51 +163,12 @@ module rv_core
     // Valid instruction check
     assign is_insn_en = ~(flush | flush_d);
 
-    // ======================================================================
-    // Four configurations, each a strict superset of the one below it.
-    //
-    //   baseline (0)                       bare 5-stage pipeline
-    //   predictor + RAS (1)                BHT, BTB, pre-decoder and return stack
-    //   early resolution + load fix (2)    branches/jalr resolve in D; load-use
-    //                                        forwarding with the narrow interlock
-    //   macro-op fusion (3)                + addi+branch pairs fused in fetch
-    //
-    // The default is 2. Fusion is a demonstration configuration: it removes 3.9%
-    // of the graded cycles but its extra logic costs area, and frequency cannot be
-    // measured with the flow available here, so nothing justifies shipping it.
-    //
-    // Fusion sits last because the pair resolves in X and needs the D-stage
-    // redirect path to coexist with it; before early resolution existed that was
-    // the only path, and the two together are what the implementation was
-    // validated against.
-    //
-    // Fusion has two accepted shapes. FUSE_V2 selects the mirrored form, where
-    // the addi result is the branch's second operand instead of its first:
-    //   FUSE_V2=1  both shapes fuse   (default)
-    //   FUSE_V2=0  v1 rule only, the mirrored form does not fuse
-    // Set it with -GFUSE_V2=0, or `define FUSE_V2_DEFAULT 1.
-    //
-    // Every feature is a named generate block, so a disabled one produces no
-    // logic and the hierarchy shows what is active.
-    // ======================================================================
-    localparam bit F_PREDECODE = (CORE_STAGE >= 1);  // part of g_predict
-    localparam bit F_PREDICT   = (CORE_STAGE >= 1);  // g_predict
-    localparam bit F_RAS       = !NO_RAS && (CORE_STAGE >= 1);  // g_ras
-    localparam bit F_EARLY_RES = (CORE_STAGE >= 2);  // g_early_res
-    localparam bit F_LOAD_FWD  = FORCE_LOAD_FWD || (CORE_STAGE >= 2);  // g_load_fwd
-    localparam bit F_MACRO_OP  = (CORE_STAGE >= 3);  // g_macro_op
 
-    // jalr resolves in decode as part of early resolution: both are "finish the
-    // control transfer in D instead of X", and keeping them apart made a rung
-    // that changed one instruction class by 1.7%.
-    localparam bit F_JALR_D    = F_EARLY_RES;        // part of g_early_res
-
-    wire fuse_on = F_MACRO_OP & fuse_found & fuse_stride8;
 
     localparam bit BTB_ENABLE = 1'b1;   // probe mask: 0 disables target prediction for jalr
     wire btb_hit_raw;
     wire pre_redir;                     // pre-decoder redirect, gated by the stage
-    assign pre_redir = F_PREDECODE && pre_en_redir;
+    assign pre_redir = pre_en_redir;
 
 
     // Branch prediction: jal is redirected by the pre-decoder (target is exact).
@@ -277,23 +198,16 @@ module rv_core
     assign f_pc = (mispredict) ? e_npc
                 : (flush_d) ? d_npc
                 : (pre_redir) ? pre_target
-                : (fuse_bp_taken) ? fuse_target
                 : (bp_taken) ? bp_target
                 : pc;
 
     // Save our guess for this instruction, to be checked in execute
-    // The branch of a fused pair sits at pc+4 and is never fetched as its own
-    // instruction, so it is looked up explicitly: one mux on the BHT index.
-    assign bht_pc = fuse_on ? pc + 32'd4 : pc;
-    assign fuse_bp_taken = fuse_on & bht_taken;
-
     assign f_pred_npc = (pre_redir) ? pre_target
-                      : (fuse_bp_taken) ? fuse_target
                       : (bp_taken) ? bp_target
-                      : pc + (fuse_on ? 32'd8 : 32'd4);
+                      : pc + 32'd4;
 
     // Checks if next anything other than pc + 4, feeds to fetch module
-    assign jump_branch = mispredict || flush_d || pre_redir || fuse_bp_taken || bp_taken;
+    assign jump_branch = mispredict || flush_d || pre_redir || bp_taken;
 
     // stall and flush logic instantiation
     // For stage 1, you do not need to modify this
@@ -315,7 +229,6 @@ module rv_core
         .rst(reset),
         .next_pc_i(f_pc),
         .pc_en_i(pc_en),
-      .stride8_i(fuse_on),
         .jump_branch_i(jump_branch),
         .pc_o(pc)
     );
@@ -338,8 +251,6 @@ module rv_core
     .is_redir_o(pre_en_redir)
   );
 
-    // Macro-op detector. Off unless CORE_STAGE selects it, so the default build
-    // contains no fusion logic at all.
 
     // BHT: direction of conditional branches, trained in execute
   bht #(
@@ -348,10 +259,10 @@ module rv_core
   ) bht1 (
     .clk(clk),
     .rst(reset),
-    .pc_i(bht_pc),
-    .update_i((dx_opcode == `B_TYPE) || dx_fused),
-    .update_pc_i(dx_fused ? dx_pc + 32'd4 : dx_pc),
-    .update_taken_i(dx_fused ? e_fuse_taken : e_brtaken),
+    .pc_i(pc),
+    .update_i(dx_opcode == `B_TYPE),
+    .update_pc_i(dx_pc),
+    .update_taken_i(e_brtaken),
     .taken_o(bht_taken)
   );
 
@@ -435,20 +346,10 @@ module rv_core
       .stall_i(stall),
       .pred_npc_i(f_pred_npc),
       .ras_ptr_i(f_ras_ptr),
-      .fused_i(fuse_on),
-      .br_rs2_i(fuse_rs2),
-      .br_funct3_i(fuse_funct3),
-      .br_target_i(fuse_target),
-      .t_first_i(fuse_t_first),
       .pc_o(fd_pc),
       .insn_o(fd_insn),
       .pred_npc_o(fd_pred_npc),
-      .ras_ptr_o(fd_ras_ptr),
-      .fused_o(fd_fused),
-      .br_rs2_o(fd_br_rs2),
-      .br_funct3_o(fd_br_funct3),
-      .br_target_o(fd_br_target),
-      .t_first_o(fd_t_first)
+      .ras_ptr_o(fd_ras_ptr)
     );
 
     // ---------- DECODE STAGE ---------- //
@@ -553,7 +454,7 @@ module rv_core
     // because flush_d only clears the F/D register the jalr itself continues into X
     // and still writes its link register. Execute must not redirect it a second
     // time, which is what dx_resolved suppresses.
-    wire d_is_jalr = (d_opcode == `I_TYPE_JALR) && F_JALR_D;
+    wire d_is_jalr = (d_opcode == `I_TYPE_JALR);
 
   assign d_npc = d_is_jalr ? (d_br_rs1 + d_imm)
                : d_brtaken ? (d_pc + d_imm)
@@ -564,7 +465,7 @@ module rv_core
   assign mispredict_d = (d_opcode == `B_TYPE || d_is_jalr) && !hazard && (fd_pred_npc != d_npc);
   assign flush_d      = mispredict_d;
 
-    wire d_jalr_resolved = F_JALR_D && mispredict_d && d_is_jalr;
+    wire d_jalr_resolved = mispredict_d && d_is_jalr;
 
     // ---------- D/X ---------- //
     // D/X instantiation
@@ -586,7 +487,7 @@ module rv_core
       .funct7_i(d_funct7),
       .rd_i(d_rd),
       .rs1_i(d_rs1),
-      .rs2_i(d_rs2_eff),   // == d_rs2 unless the slot is a fused pair
+      .rs2_i(rf_rs2),
       .flush_i(flush),
       .stall_i(stall),
       .pcsel_i(c_pcsel),
@@ -600,10 +501,6 @@ module rv_core
       .wbsel_i(c_wbsel),
       .pred_npc_i(fd_pred_npc),
       .ras_ptr_i(fd_ras_ptr),
-      .fused_i(fd_fused),
-      .br_funct3_i(fd_br_funct3),
-      .br_target_i(fd_br_target),
-      .t_first_i(fd_t_first),
       .resolved_i(d_jalr_resolved),
       .pc_o(dx_pc),
       .imm_o(dx_imm),
@@ -618,10 +515,6 @@ module rv_core
       .ctrl_reg_o(`D_X),
       .pred_npc_o(dx_pred_npc),
       .ras_ptr_o(dx_ras_ptr),
-      .fused_o(dx_fused),
-      .br_funct3_o(dx_br_funct3),
-      .br_target_o(dx_br_target),
-      .t_first_o(dx_t_first),
       .resolved_o(dx_resolved)
     );
 
@@ -676,29 +569,18 @@ module rv_core
 
     // Is this an instruction whose guess could be wrong? (i.e. branch or jals)
     // Conditional branches are resolved in D (see the early-resolution block), so
-    // only jal/jalr and fused pairs are still checked here.
+    // only jal and jalr are still checked here.
     // Conditional branches are resolved in D (see the early-resolution block), so
-    // only jal/jalr and fused pairs are still checked here. Leaving B_TYPE in
+    // only jal and jalr are still checked here. Leaving B_TYPE in
     // makes the X-stage redirect win over the D-stage one and cancels the gain.
-  assign e_ctrl = (e_pcsel && !dx_resolved) || dx_fused;   // fused pairs resolve here
+  assign e_ctrl = e_pcsel && !dx_resolved;
 
 
 
     // Where does the program really go next? Conditional branches no longer reach
     // here -- they resolve in D -- so this only covers jal and jalr.
   // Branches resolved in D never need this; it covers jal and jalr.
-  assign e_npc = (e_fuse_taken) ? dx_br_target
-               : (e_brtaken || e_pcsel) ? e_res
-               : dx_pc + (dx_fused ? 32'd8 : 32'd4);
-
-    // Fused compare. The addi's result is in e_res; the branch's other operand is
-    // forwarded register data. dx_t_first says which side of the comparison the
-    // addi result belongs on: swapping both operands preserves BEQ/BNE and
-    // inverts BLT/BGE, which is what the mirrored form needs.
-    logic fuse_breq, fuse_brlt, fused_brtaken;
-
-
-    assign e_fuse_taken = dx_fused && fused_brtaken;
+  assign e_npc = (e_brtaken || e_pcsel) ? e_res : (dx_pc + 32'd4);
 
     // Compare with what fetch saved
     assign mispredict = e_ctrl && (dx_pred_npc != e_npc);
@@ -746,13 +628,11 @@ module rv_core
         .AWIDTH(32),
         .DWIDTH(32),
         .OWIDTH(2),
-        .BASE_ADDR(`BASE_ADDR),
-        .DUAL_INSN(F_MACRO_OP)
+        .BASE_ADDR(`BASE_ADDR)
         ) memory1 (
         .clk(clk),
         .rst(reset),
         .pc_i(pc),
-        .pc2_i(pc + 32'd4),
         .addr_i(xm_alu_res),
         .data_i(mem_data),
         .funct3_i(xm_funct3),
@@ -760,7 +640,6 @@ module rv_core
         .memwren_i(mem_memwren),
         .insnen_i(insn_en),
         .insn_o(f_insn),
-        .insn2_o(f_insn2),
         .data_o(m_data_o)
     );
 
@@ -837,7 +716,7 @@ module rv_core
     // With the load-use fix, a pair stalls only when the consumer needs the value
     // in D (a branch or jalr being compared there); everything else forwards from
     // M via m_fwd_data. Without it, any load-use pair stalls a cycle.
-  wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR && F_JALR_D);
+  wire d_needs_operand_in_d = (d_opcode == `B_TYPE) || (d_opcode == `I_TYPE_JALR);
   assign hazard_load = `D_X[`MEMREN] && (dx_rd != 5'd0) && d_needs_operand_in_d
                        && ((dx_rd == d_rs1) || (dx_rd == rf_rs2));
     // wire hazard_x = `D_X[`REGWREN] && (dx_rd != 5'd0) && ((dx_rd == d_rs1) || (dx_rd == d_rs2));

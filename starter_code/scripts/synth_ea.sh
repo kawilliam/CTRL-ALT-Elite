@@ -4,7 +4,6 @@
 # Needs the EA-machine toolchain: yosys with the slang plugin, and OpenSTA.
 # Run from starter_code/.
 #
-#   STAGE=<n>          core configuration (default 6)
 #   PERIODS="300 200 140"  sweep points in ns
 #
 # The default points bracket a path in the 100-200 ns range, which is where this
@@ -16,14 +15,13 @@
 set -e
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 PERIODS="${PERIODS:-300 200 160 150 140 130 120 100 80}"
-STAGE="${STAGE:-6}"
 NETLIST=synth.v
 export NETLIST
 
 SYNTH_YS="$(mktemp -t synth_stage.XXXXXX.ys)"
-sed "s/read_slang -D SYNTHESIS/read_slang -D SYNTHESIS -D CORE_STAGE_DEFAULT=$STAGE/" \
+cp synthesis/synthesis.ys "$SYNTH_YS" && true \
     "$REPO/synthesis/synthesis.ys" > "$SYNTH_YS"
-echo "=== mapping (yosys): synthesis/synthesis.ys, CORE_STAGE=$STAGE ==="
+echo "=== mapping (yosys): synthesis/synthesis.ys ==="
 yosys "$SYNTH_YS" > synthesis/yosys.log 2>&1 || {
     echo "yosys failed; see synthesis/yosys.log"; exit 1; }
 echo "netlist: $NETLIST  (full design, real memory)"
@@ -52,7 +50,7 @@ if [ -n "$best" ]; then
     echo "RESULT best period ${best} ns  ->  ${best_fmax} MHz"
     fcsv=synthesis/fmax.csv
     [ -f "$fcsv" ] || echo "stage,script,area_um2,cells,fmax_mhz,period_min_ns" > "$fcsv"
-    echo "${STAGE},$(basename "$SCRIPT"),${area:-},${cells:-},${best_fmax},${best}" >> "$fcsv"
+    echo "final,$(basename "$SCRIPT"),${area:-},${cells:-},${best_fmax},${best}" >> "$fcsv"
     echo "recorded in $fcsv"
 fi
 

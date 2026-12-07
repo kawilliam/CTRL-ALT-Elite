@@ -21,16 +21,12 @@ cd "$REPO" || exit 1
 CSV="synthesis/fmax_pnr.csv"
 PERIOD="${PERIOD:-20}"
 
-stages=("$@")
-[ ${#stages[@]} -eq 0 ] && stages=(0 1 2 3)
-
 for tool in yosys openroad; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "missing $tool -- this script needs the EA toolchain." >&2
         echo "On a laptop, ./scripts/synth_local.sh still gives area; it cannot give frequency." >&2
         exit 2
     }
-done
 
 if [ -z "${LIB:-}" ]; then
     LIB=$(find "${PDK_ROOT:-/nonexistent}" -name 'sky130_fd_sc_hd__tt_025C_1v80.lib' 2>/dev/null | head -1)
@@ -53,11 +49,9 @@ export LEFS
 
 [ -f "$CSV" ] || echo "stage,method,period_ns,slack_ns,fmax_mhz" > "$CSV"
 
-for stage in "${stages[@]}"; do
     echo
-    echo "=== stage $stage ==="
-    STAGE="$stage" "$REPO/scripts/synth_ea.sh" >/dev/null 2>&1 || {
-        echo "  mapping failed for stage $stage" >&2; continue; }
+        "$REPO/scripts/synth_ea.sh" >/dev/null 2>&1 || {
+        echo "  mapping failed" >&2; exit 1; }
     out=$(LIB="$LIB" LEFS="$LEFS" NETLIST=synth.v PERIOD="$PERIOD" TOP=rv_core \
           openroad -exit synthesis/openroad/place_sta.tcl 2>&1)
     printf '%s\n' "$out" | grep -E "^RESULT|Startpoint|Endpoint" | sed 's/^/  /'

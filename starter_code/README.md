@@ -35,9 +35,7 @@ make tools       # what is installed, and what each missing tool disables
 make test        # the 75-test suite (needs verilator)
 make measure     # cycles, CPI, overhead, geomean speedup per suite
 make stats       # every statistic in one report
-make feature FEATURE=branch   # one feature, measured across the rung it spans
-make synth STAGE=2            # sky130 area for one configuration
-make stages      # the four configurations in one table: cycles, CPI, area
+make synth                    # sky130 area
 make everything  # all of the above, instructor suite included
 ```
 
@@ -50,7 +48,7 @@ than a made-up value.
 The core can be rebuilt at any point in its history with one parameter:
 
 ```bash
-make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=Fibonacci STAGE=2
+make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=Fibonacci
 ```
 
 Each rung is named for what it adds:
@@ -74,10 +72,7 @@ by what is actually installed, and says which numbers each missing tool costs.
 | `make test` | the 75-test suite |
 | `make measure` | run the suite, then cycles, CPI, overhead and geomean per suite |
 | `make stats` | every statistic in one report: cycles, per-stage ladder, static census |
-| `make stats --fmax` | the same, with fmax and MIPS (EA-machine numbers only) |
-| `make feature FEATURE=branch` | one feature across the rung it spans: `predict`, `ras`, `resolution`, `fusion`, `macroop` |
-| `make synth STAGE=2` | sky130 area for one configuration |
-| `make stages STAGES="1 2 3"` | the configuration ladder in one table |
+| `make synth` | sky130 area |
 | `make everything` | test, measure and the full ladder |
 | `make bench-build -C verif/` | rebuild every benchmark image from its source |
 | `make clean` | remove build outputs |
@@ -86,7 +81,7 @@ Single tests and folders go through the harness directly:
 
 | command | what it does |
 |---|---|
-| `make run -C verif/ TEST_DIR=benchmarks/branch_tests TEST=alternating STAGE=0` | one test at one configuration; prints cycles, stalls, squashes, CPI |
+| `make run -C verif/ TEST_DIR=benchmarks/branch_tests TEST=alternating` | one test; prints cycles, stalls, squashes, CPI |
 | `make run-all -C verif/ TEST_DIR=benchmarks/grader_tests` | every test in one folder |
 | `make sim-all -C verif/` | every test in every folder |
 | `make tb-ras_tb -C verif/` | one unit testbench (`tb-fuse_detect_tb`, `tb-pre_decode_tb` likewise) |
@@ -96,18 +91,13 @@ The scripts behind them take the same arguments and print more:
 | script | what it does |
 |---|---|
 | `python3 scripts/stats.py cycles` | per-test cycles, CPI, stalls, grouped by folder |
-| `python3 scripts/stats.py stages --stages 0 1 2 3` | the ladder, per suite |
-| `python3 scripts/feature.py branch` | one feature, both sides, with flush counts |
 | `python3 scripts/objdump_analysis.py file.objdump` | what is in a compiled binary |
 | `python3 scripts/build_kernels.sh` | assemble/compile the benchmark images |
 | `scripts/synth_local.sh 2` | area (and structural timing) on a laptop |
-| `scripts/synth_ea_all.sh` | area and fmax for every configuration on an EA machine |
 | `scripts/fmax_pnr.sh` | place, buffer and time, for a frequency worth quoting |
 | `scripts/tools.sh --install` | same as `make install` |
 | `scripts/check_eol.sh` | files whose line endings differ from main |
 
-`STAGE` is the configuration: 0 baseline, 1 predictor and return stack, 2 early
-resolution and the load fix (the default), 3 macro-op fusion.
 
 ## Synthesis
 You will synthesis your design using a 130nm library provided by Skywater + Google. To run the synthesis, in a terminal on the EA machine, invoke the librelane suite of EDA tools by executing `librelane`. This will open a nix-shell. After that invoke `yosys synthesis/synthesis.ys`. yosys will run a series of hardware optimizations and do a technology mapping against the 130nm library and generate a report. 
