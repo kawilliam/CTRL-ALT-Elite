@@ -1,0 +1,44 @@
+# Benchmarks
+
+Four folders, each with its own README explaining why its tests are shaped the
+way they are.
+
+| folder | contents | how it is measured |
+|---|---|---|
+| `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `make measure` |
+| `branch_tests/` | eight tests: four for the branch features, four for the return stack | predictor + RAS (1) → early resolution (3) |
+| `macro_op_tests/` | four tests written for the fusion pattern | macro-op fusion (2) |
+
+## Building
+
+```bash
+make bench-build -C verif/          # every test folder
+scripts/build_kernels.sh ras_tests/*.c   # one folder or one file
+```
+
+C tests are compiled with `riscv64-elf-gcc -O2`, freestanding, entry at
+`BASE_ADDR`, linked by `link.ld`. They include `feature_test.h`, whose `report()`
+sets `x1` for pass/fail and issues the closing `ecall`.
+
+Twelve of these tests are ordinary C on purpose. Three things in that route cost
+a rewrite each, and are worth knowing before adding a test:
+
+- gcc inlines and constant-folds small callees, so a "call" test can compile to
+  no calls at all. `noinline` plus a `volatile` return keeps them.
+- gcc merges identical calls in one loop into a single `jal`, so two "call
+  sites" become one. Route them through different callers instead.
+- a `volatile` loop bound forces a reload before the branch, which destroys the
+  `addi`+branch adjacency a macro-op test is trying to show. Read the bound once
+  into a local.
+
+`grader_tests/*.c` are not built here: the instructor's sources use a header
+that was not distributed, and their images ship with the set.
+
+## Running
+
+```bash
+make run -C verif/ TEST_DIR=benchmarks/ras_tests TEST=two_call_sites STAGE=6
+make run-all -C verif/ TEST_DIR=benchmarks/ras_tests
+```
+
+This core is the shipped configuration; there is no stage parameter.

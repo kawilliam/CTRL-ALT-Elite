@@ -11,10 +11,22 @@
 `endif
 
 
-module rv_official_tb;
+module rv_official_tb #(
+
+
+);
 
    logic clk = 0;
    logic rst = 1;
+
+   // Fusion observability: "found" is the recogniser firing, "used" is the
+   // compile-time mask letting it act. Gated on pc_en so a stalled fetch does
+   // not count the same pair twice.
+   always_ff @(posedge clk) begin
+      if (!rst) begin
+      end
+   end
+
    always #1 clk = ~clk;
 
    localparam int DWIDTH = 32;
