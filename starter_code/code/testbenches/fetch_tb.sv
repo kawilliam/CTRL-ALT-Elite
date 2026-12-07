@@ -45,8 +45,7 @@ module fetch_tb;
         .next_pc_i(jump ? target : pc), // same as rv_core
         .pc_en_i(pc_en),
         .jump_branch_i(jump),
-        .pc_o(pc),
-        .insn_o()
+        .pc_o(pc)
     );
 
     typedef struct {

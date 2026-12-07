@@ -28,7 +28,10 @@ FULL_PATH := $(TESTS_BASE_DIR)/$(MEM_FILE)
 MEM_NAME  := $(basename $(notdir $(MEM_FILE)))
 
 # Find ALL subdirectories inside verif/tests/
-ALL_TEST_DIRS := $(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/*/)))
+# one level for the usual directories, plus the feature folders nested under
+# benchmarks/ (grader_tests)
+ALL_TEST_DIRS := $(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/*/))) \
+                 $(addprefix benchmarks/,$(notdir $(patsubst %/,%,$(wildcard $(TESTS_BASE_DIR)/benchmarks/*_tests/))))
 
 # Line count logic for dynamic allocation
 LINE_COUNT := $(strip $(shell [ -f "$(FULL_PATH)" ] && grep -c '[^[:space:]]' "$(FULL_PATH)" || echo 0))
@@ -216,3 +219,4 @@ help:
 	@echo "  make clean                                     (Deletes obj_dir, Sim, results, and wave outputs)"
 	@echo ""
 	
+# --- BENCHMARK ASSEMBLY ---

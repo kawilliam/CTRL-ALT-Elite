@@ -51,8 +51,7 @@ module decode_tb;
         .rs1_o(rs1),
         .rs2_o(rs2),
         .funct7_o(funct7),
-        .funct3_o(funct3),
-        .imm_o()
+        .funct3_o(funct3)
     );
 
     typedef struct {

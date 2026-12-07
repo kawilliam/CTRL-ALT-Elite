@@ -97,7 +97,9 @@ module control_tb;
         tests.push_back('{"load",                       `I_TYPE_L,     `F3_LW,      0,        0,    1,  1, 0, 1,    1,  0,  `WB_MEM, `ALU_ADD});
         tests.push_back('{"store",                      `S_TYPE,       `F3_SW,      0,        0,    1,  0, 0, 1,    0,  1,  `WB_ALU, `ALU_ADD});
         tests.push_back('{"branch (rs2 on port B)",     `B_TYPE,       `F3_BEQ,     0,        0,    1,  0, 0, 0,    0,  0,  `WB_ALU, `ALU_ADD});
-        tests.push_back('{"jal",                        `J_TYPE,       0,           0,        1,    1,  1, 0, 1,    0,  0,  `WB_PC4, `ALU_ADD});
+        // jal's target is resolved in the pre-decoder, so pcsel (ALU as next PC)
+        // is only asserted for jalr in this core.
+        tests.push_back('{"jal",                        `J_TYPE,       0,           0,        0,    1,  1, 0, 1,    0,  0,  `WB_PC4, `ALU_ADD});
         tests.push_back('{"jalr",                       `I_TYPE_JALR,  0,           0,        1,    1,  1, 0, 1,    0,  0,  `WB_PC4, `ALU_ADD});
         tests.push_back('{"lui",                        `U_TYPE_LUI,   0,           0,        0,    1,  1, 0, 1,    0,  0,  `WB_IMM, `ALU_NOP});
         tests.push_back('{"auipc",                      `U_TYPE_AUIPC, 0,           0,        0,    1,  1, 0, 1,    0,  0,  `WB_ALU, `ALU_ADD});
