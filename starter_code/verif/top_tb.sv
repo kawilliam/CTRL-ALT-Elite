@@ -208,7 +208,10 @@ initial begin
          if (hut.flush_d) begin
             d_squashes++;
          end
-         else if (hut.stall) begin
+         // A redirect is not a stall. Gate the counter on neither flush, so a
+         // cycle carrying both is not counted twice and a flush cycle is not
+         // reported as a stall.
+         if (!hut.flush && !hut.flush_d && hut.stall) begin
             stalls++;
          end
          if (hut.wb_wb1.pc_i != '0) begin

@@ -325,7 +325,10 @@ module rv_core
     .push_a_i(pre_ra),
     .pop_en_i(ras_pop),
     .rstr_en_i(mispredict | flush_d),
-    .rstr_ptr_i(flush_d ? fd_ras_ptr : dx_ras_ptr),
+    // The checkpoint must match the redirect f_pc actually takes. f_pc gives
+    // an execute-stage mispredict priority over a decode redirect, because the
+    // instruction in X is older, so the restore selector has the same order.
+    .rstr_ptr_i(mispredict ? dx_ras_ptr : fd_ras_ptr),
     .target_o(ras_target),
     .em_flag_o(ras_empty),
     .ptr_o(ras_ptr)
@@ -393,10 +396,11 @@ module rv_core
 
     // ---------- EARLY BRANCH RESOLUTION (in D) ----------
     // Conditional branches are resolved one stage earlier than jal/jalr so each
-    // mispredict squashes one instruction instead of two. Branches have no side
-    // effects, so the resolved branch is squashed and never enters X. jal is
-    // already resolved in fetch by the pre-decoder; jalr stays in X because a
-    // mispredicted jalr must survive to write its link register.
+    // mispredict squashes one instruction instead of two. The redirect flushes
+    // only F and D: the branch itself continues into X, which is where the BHT
+    // is trained from dx_opcode and e_brtaken. jal is already resolved in fetch
+    // by the pre-decoder; jalr stays in X because a mispredicted jalr must
+    // survive to write its link register.
     logic        d_fwd_x_rs1, d_fwd_m_rs1, d_fwd_x_rs2, d_fwd_m_rs2;
     logic [31:0] d_br_rs1, d_br_rs2;
     logic        d_breq, d_brlt, d_brtaken;
@@ -456,7 +460,10 @@ module rv_core
     // time, which is what dx_resolved suppresses.
     wire d_is_jalr = (d_opcode == `I_TYPE_JALR);
 
-  assign d_npc = d_is_jalr ? (d_br_rs1 + d_imm)
+  // jalr clears bit 0 of its target, as the ALU does for the X-stage path.
+  // Without the mask an odd rs1 + imm redirects fetch to an odd address, and
+  // because the resolved bit stops the execute check, the PC stays odd.
+  assign d_npc = d_is_jalr ? ((d_br_rs1 + d_imm) & ~32'd1)
                : d_brtaken ? (d_pc + d_imm)
                :             (d_pc + 32'd4);
 
