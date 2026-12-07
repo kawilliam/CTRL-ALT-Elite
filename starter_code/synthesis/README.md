@@ -4,7 +4,6 @@ One script, `synthesis.ys`, which reads the real `code/main_memory.sv`. It
 writes `synth.v` and `synth.json`; `fmax_sweep.sh` runs it for a chosen stage and
 sweeps the clock period with OpenSTA.
 
-`STAGE=<n>` selects the core configuration (see `CORE_STAGE` in `code/rv_core.sv`).
 
 ## The memory is part of the design
 
@@ -49,8 +48,7 @@ CSV with an fmax column.
 
 `scripts/synth_local.sh <stage>` does area and timing in one run: yosys builds
 the netlist, OpenSTA in a container times it, and the row lands in
-`synthesis/fmax.csv`, which `stage_sweep.py --synth` reads and prints beside the
-cycle counts.
+`synthesis/fmax.csv`, which the results table reads beside the cycle counts.
 
 `sta` in yosys 0.71 is a stub (no options, no paths), which is why timing needs
 the container. This runs the repository's own `timing.tcl` against a netlist

@@ -5,7 +5,7 @@ way they are.
 
 | folder | contents | how it is measured |
 |---|---|---|
-| `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `scripts/stage_sweep.py` |
+| `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `make measure` |
 | `branch_tests/` | eight tests: four for the branch features, four for the return stack | predictor + RAS (1) → early resolution (3) |
 | `macro_op_tests/` | four tests written for the fusion pattern | macro-op fusion (2) |
 
@@ -41,5 +41,4 @@ make run -C verif/ TEST_DIR=benchmarks/ras_tests TEST=two_call_sites STAGE=6
 make run-all -C verif/ TEST_DIR=benchmarks/ras_tests
 ```
 
-`STAGE=0..3` selects the core configuration; see `CORE_STAGE` in
-`code/rv_core.sv`. Stage 6 is the default.
+This core is the shipped configuration; there is no stage parameter.

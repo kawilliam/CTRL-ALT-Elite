@@ -60,6 +60,13 @@ Each rung is named for what it adds:
 | early resolution + load fix (2) | branches and jalr resolve in decode; load forwarding with the narrow interlock |
 | macro-op fusion (3) | addi+branch pairs fused in fetch (demonstration only) |
 
+## For the stage-4/5 meetings
+
+- [`DEMO.md`](DEMO.md): the five-minute demo script, the testbench catalogue
+  with what each one establishes, and the code samples to show.
+- [`synthesis/RESULTS.md`](synthesis/RESULTS.md): area for the earlier and latest
+  configurations, why frequency is not quoted, and the critical path.
+
 ## Command reference
 
 Everything runs from `starter_code/`. `make tools` prints the same list filtered

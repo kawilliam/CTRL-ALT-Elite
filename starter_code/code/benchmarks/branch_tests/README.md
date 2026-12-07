@@ -2,8 +2,8 @@
 
 Eight C programs, compiled with `riscv64-elf-gcc -O2`, covering what the branch
 and return-stack features do. They share a folder because they share a
-configuration: `CORE_STAGE 1` enables the predictor and the return stack
-together, so the two sets are measured against the same build.
+mechanism: the predictor and the return stack both live in fetch, and the two
+sets are measured against the same build.
 Rebuild with `make bench-build`.
 
 | test | what it is | why |
@@ -13,9 +13,8 @@ Rebuild with `make bench-build`.
 | `many_branches.c` | four conditional branches per iteration | exercises the table, not the ability to follow one loop |
 | `no_branches.c` | straight-line arithmetic | worst case: nothing to predict |
 
-Measured with `python3 scripts/feature.py branch`, rung 0 against rung 1, with
-all three bypass paths present on both sides so the only difference is the
-predictor:
+Measured with and without the predictor, with all three bypass paths present on
+both sides, so the only difference is prediction:
 
 | test | without | with | change | squashes |
 |---|---|---|---|---|
@@ -40,8 +39,8 @@ return-address stack does. Rebuild with `make bench-build`.
 | `nested_calls.c` | the same callee called directly and through a wrapper | nesting with a shared callee, again two targets for one return |
 | `no_calls.c` | a loop with no calls | worst case: nothing to push |
 
-Measured with `python3 scripts/feature.py ras`, rung 1 with the stack disabled
-(`NO_RAS=1`) against rung 1, so prediction is present on both sides:
+Measured with the stack disabled on one side (`NO_RAS=1`) against the same build,
+so prediction is present in both:
 
 | test | s4 no RAS | s4 RAS | change |
 |---|---|---|---|
