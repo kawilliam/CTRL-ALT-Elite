@@ -57,7 +57,8 @@ module pipeline_blocks_tb;
         .pred_npc_o(), .ras_ptr_o());
 
     dx_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) dx (
-        .clk(clk), .rst(p_rst), .flush_i(flush), .stall_i(stall),
+        .clk(clk),
+        .rst(p_rst), .flush_i(flush), .stall_i(stall), .resolved_i(1'b0),
         .pc_i(dx_in[172:141]),     .imm_i(dx_in[140:109]),    .rs1data_i(dx_in[108:77]),
         .rs2data_i(dx_in[76:45]),  .opcode_i(dx_in[44:38]),   .funct3_i(dx_in[37:35]),
         .funct7_i(dx_in[34:28]),   .rd_i(dx_in[27:23]),       .rs1_i(dx_in[22:18]),
@@ -70,7 +71,7 @@ module pipeline_blocks_tb;
         .rs2data_o(dx_out[76:45]), .opcode_o(dx_out[44:38]),  .funct3_o(dx_out[37:35]),
         .funct7_o(dx_out[34:28]),  .rd_o(dx_out[27:23]),      .rs1_o(dx_out[22:18]),
         .rs2_o(dx_out[17:13]),     .ctrl_reg_o(dx_out[12:0]),
-        .pred_npc_o(), .ras_ptr_o());
+        .pred_npc_o(), .ras_ptr_o(), .resolved_o());
 
     xm_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) xm (
         .clk(clk), .rst(p_rst),

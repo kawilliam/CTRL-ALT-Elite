@@ -11,10 +11,22 @@
 `endif
 
 
-module top_tb;
+module top_tb #(
+
+
+);
 
    logic clk = 0;
    logic rst = 1;
+
+   // Fusion observability: "found" is the recogniser firing, "used" is the
+   // compile-time mask letting it act. Gated on pc_en so a stalled fetch does
+   // not count the same pair twice.
+   always_ff @(posedge clk) begin
+      if (!rst) begin
+      end
+   end
+
    always #1 clk = ~clk;
 
    localparam int DWIDTH = 32;
@@ -154,6 +166,7 @@ module top_tb;
    int insn_exe = 0;
    int stalls = 0;
    int squashes = 0;
+   int d_squashes = 0;
    real cpi = 0.0;
 
    `ifdef HAS_STALL_SIGNAL
@@ -168,18 +181,37 @@ module top_tb;
    `endif
 
 initial begin
-      $dumpfile("top_tb.vcd");
-      $dumpvars(0, top_tb);
+      if (!$test$plusargs("nodump")) begin
+        $dumpfile("top_tb.vcd");
+        $dumpvars(0, top_tb);
+      end
       $system("date");
       wait (!rst);
       forever begin
          @(posedge clk);
 
          total_cycles++;
+         // +trace: one line per cycle, for the demo. Shows the phases where the
+         // design extension acts: flush_d is a branch resolved in decode,
+         // mispredict is an execute-stage redirect, stall is a load-use hold.
+         if ($test$plusargs("trace")) begin
+            $display("cyc %3d  pc=%08h  insn=%08h  flush=%b flush_d=%b mispred=%b stall=%b",
+                     total_cycles, hut.pc, hut.f_insn, hut.flush, hut.flush_d,
+                     hut.mispredict, hut.stall);
+         end
          if (hut.flush) begin
             squashes++;
          end
-         else if (hut.stall) begin
+         // A branch or jalr resolved in decode discards the fetched instruction
+         // just as an execute-stage redirect does, but through flush_d. Counting
+         // only flush made the decode-resolution feature look free.
+         if (hut.flush_d) begin
+            d_squashes++;
+         end
+         // A redirect is not a stall. Gate the counter on neither flush, so a
+         // cycle carrying both is not counted twice and a flush cycle is not
+         // reported as a stall.
+         if (!hut.flush && !hut.flush_d && hut.stall) begin
             stalls++;
          end
          if (hut.wb_wb1.pc_i != '0) begin
@@ -203,6 +235,7 @@ initial begin
       $display("Total Cycles : %0d", total_cycles);
       $display("Stalls       : %0d", stalls);
       $display("Squashes     : %0d", squashes);
+      $display("Decode squashes : %0d", d_squashes);
       $display("Final CPI    : %0.2f", cpi);
       $display("===========================================\n");
    endfunction
