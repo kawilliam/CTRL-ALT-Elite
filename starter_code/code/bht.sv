@@ -18,7 +18,8 @@
 
 module bht #(
     parameter int AWIDTH = 32,
-    parameter int INDEX_BITS = 6          // 2^6 = 64 counters
+    parameter int INDEX_BITS = 6,         // 2^6 = 64 counters
+    parameter int CTR_BITS = 2            // 2 or 3-bit saturating counters
 )(
     // inputs
     input logic clk,
@@ -34,20 +35,13 @@ module bht #(
     localparam int ENTRIES = 1 << INDEX_BITS;
     localparam int TAG_BITS = 8;
 
-    typedef enum logic [1:0] {
-        STRONG_NT = 2'b00,                // strong not taken
-        WEAK_NT   = 2'b01,                // weak not taken
-        WEAK_T    = 2'b10,                // weak taken
-        STRONG_T  = 2'b11                 // strong taken
-    } state_t;
-
     logic [TAG_BITS-1:0] tags [ENTRIES];  // upper PC bits of the stored PC
     logic valid [ENTRIES];                // entry has been written
-    state_t states [ENTRIES];             // state register: one FSM per entry
+    logic [CTR_BITS-1:0] states [ENTRIES];// state register: one FSM per entry
     logic [INDEX_BITS-1:0] rd_idx;        // entry read by fetch
     logic [INDEX_BITS-1:0] wr_idx;        // entry trained by execute
-    state_t cur_state;                    // state of the FSM being trained
-    state_t next_state;                   // its next state
+    logic [CTR_BITS-1:0] cur_state;       // state of the FSM being trained
+    logic [CTR_BITS-1:0] next_state;      // its next state
     logic tag_match;
 
     // Entry number for a PC: bits [INDEX_BITS+1:2], i.e. PC[7:2] for 64 entries.
@@ -60,39 +54,34 @@ module bht #(
     
     assign tag_match = valid[rd_idx] && (tags[rd_idx] == pc_i[INDEX_BITS+2 +: TAG_BITS]);
 
-    // Output logic: predict taken in the two taken states
+    // Output logic: predict taken in the taken half of the states (top bit is 1)
     // Predict taken only if the entry belongs to this PC AND its counter says taken
-    assign taken_o = tag_match && ((states[rd_idx] == WEAK_T) || (states[rd_idx] == STRONG_T));
-
-    // Next-state logic
-    assign cur_state = states[wr_idx];
+    assign taken_o = tag_match && states[rd_idx][CTR_BITS-1];
 
     // Does the entry being trained belong to this branch?
     logic wr_tag_match;
     assign wr_tag_match = valid[wr_idx] &&
                           (tags[wr_idx] == update_pc_i[INDEX_BITS+2 +: TAG_BITS]);
-    always_comb begin
-        if (!wr_tag_match) begin
-            // Different branch owns this entry: start cold and apply only
-            // this branch's outcome, instead of evolving a counter that
-            // was trained by someone else.
-            next_state = update_taken_i ? WEAK_NT : STRONG_NT;
-        end else begin
-        case (cur_state)
-            STRONG_NT: next_state = update_taken_i ? WEAK_NT  : STRONG_NT;
-            WEAK_NT:   next_state = update_taken_i ? WEAK_T   : STRONG_NT;
-            WEAK_T:    next_state = update_taken_i ? STRONG_T : WEAK_NT;
-            STRONG_T:  next_state = update_taken_i ? STRONG_T : WEAK_T;
-            default:   next_state = STRONG_NT;
-        endcase
+
+    // Next-state logic
+    // If a different branch owns this entry, start cold (strong not taken) and
+    // apply only this branch's outcome, instead of evolving a counter that
+    // was trained by someone else.
+    assign cur_state = wr_tag_match ? states[wr_idx] : '0;
+
+    generate
+        if (CTR_BITS == 3) begin : g_ctr
+            sat_counter_3bit ctr (.state_i(cur_state), .taken_i(update_taken_i), .next_state_o(next_state));
+        end else begin : g_ctr
+            sat_counter_2bit ctr (.state_i(cur_state), .taken_i(update_taken_i), .next_state_o(next_state));
         end
-    end
+    endgenerate
 
     // State register: reset to strong not taken, advance when a branch is trained
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
             for (int i = 0; i < ENTRIES; i++) begin
-                states[i] <= STRONG_NT;
+                states[i] <= '0;
                 valid[i]  <= 1'b0;
             end
         end else if (update_i) begin

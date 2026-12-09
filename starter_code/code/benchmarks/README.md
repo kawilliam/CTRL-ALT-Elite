@@ -6,6 +6,7 @@ way they are.
 | folder | contents | how it is measured |
 |---|---|---|
 | `grader_tests/` | the ten graded programs, provided by the instructor, with C source, assembly and disassembly | `make measure` |
+| `bp_tests/` | four branch-prediction programs (BHT, RAS, BTB, and one where prediction gains nothing), with C source and assembly | `make sim TEST_DIR=benchmarks/bp_tests` |
 
 ## Building
 
