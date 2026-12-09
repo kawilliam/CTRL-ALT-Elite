@@ -255,7 +255,7 @@ module rv_core
     // BHT: direction of conditional branches, trained in execute
   bht #(
       .AWIDTH(32),
-      .INDEX_BITS(6)
+      .INDEX_BITS(8)
   ) bht1 (
     .clk(clk),
     .rst(reset),
@@ -269,7 +269,7 @@ module rv_core
     // BTB: targets of jalr, written in execute
   btb #(
       .AWIDTH(32),
-      .INDEX_BITS(6)
+      .INDEX_BITS(1)
   ) btb1 (
     .clk(clk),
     .rst(reset),
