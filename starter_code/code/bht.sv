@@ -1,7 +1,10 @@
 /*
  * Module: bht
  *
- * Description: TODO: ADD
+ * Description: Branch history table, 2-way set-associative with LRU replacement.
+ *              One 2-bit saturating counter per way. INDEX_BITS sets the total
+ *              number of counters (2^INDEX_BITS), split into 2^(INDEX_BITS-1)
+ *              sets of 2 ways.
  *
  * Inputs:
  * 1) clk
@@ -18,7 +21,7 @@
 
 module bht #(
     parameter int AWIDTH = 32,
-    parameter int INDEX_BITS = 6          // 2^6 = 64 counters
+    parameter int INDEX_BITS = 8          // 2^8 = 256 counters in total
 )(
     // inputs
     input logic clk,
@@ -31,74 +34,72 @@ module bht #(
     // outputs
     output logic taken_o
 );
-    localparam int ENTRIES = 1 << INDEX_BITS;
+    localparam int SET_BITS = INDEX_BITS - 1;
+    localparam int SETS = 1 << SET_BITS;
     localparam int TAG_BITS = 8;
 
-    typedef enum logic [1:0] {
-        STRONG_NT = 2'b00,                // strong not taken
-        WEAK_NT   = 2'b01,                // weak not taken
-        WEAK_T    = 2'b10,                // weak taken
-        STRONG_T  = 2'b11                 // strong taken
-    } state_t;
+    logic [TAG_BITS-1:0] tags [SETS][2];  // upper PC bits of the stored PC
+    logic valid [SETS][2];                // way has been written
+    logic [1:0] states [SETS][2];         // state register: one 2-bit counter per way
+    logic lru [SETS];                     // way to replace next in each set
+    logic [SET_BITS-1:0] rd_set;          // set read by fetch
+    logic [SET_BITS-1:0] wr_set;          // set trained by execute
+    logic [1:0] cur_state;                // state of the counter being trained
+    logic [1:0] next_state;               // its next state
 
-    logic [TAG_BITS-1:0] tags [ENTRIES];  // upper PC bits of the stored PC
-    logic valid [ENTRIES];                // entry has been written
-    state_t states [ENTRIES];             // state register: one FSM per entry
-    logic [INDEX_BITS-1:0] rd_idx;        // entry read by fetch
-    logic [INDEX_BITS-1:0] wr_idx;        // entry trained by execute
-    state_t cur_state;                    // state of the FSM being trained
-    state_t next_state;                   // its next state
-    logic tag_match;
-
-    // Entry number for a PC: bits [INDEX_BITS+1:2], i.e. PC[7:2] for 64 entries.
+    // Set number for a PC: bits [SET_BITS+1:2], i.e. PC[8:2] for 128 sets.
     // PC[1:0] is skipped because instructions are 4 bytes, so every PC ends in 00.
-    // PCs 256 bytes apart have the same PC[7:2] and share an entry (no tag).
-    // Fetch and execute hold different instructions, so each gets its own index.
-    assign rd_idx = pc_i[INDEX_BITS+1:2];          // entry fetch reads
-    assign wr_idx = update_pc_i[INDEX_BITS+1:2];   // entry execute trains
-    
-    
-    assign tag_match = valid[rd_idx] && (tags[rd_idx] == pc_i[INDEX_BITS+2 +: TAG_BITS]);
+    // The tag is the 8 PC bits just above the set number.
+    // Fetch and execute hold different instructions, so each gets its own set.
+    assign rd_set = pc_i[SET_BITS+1:2];            // set fetch reads
+    assign wr_set = update_pc_i[SET_BITS+1:2];     // set execute trains
 
-    // Output logic: predict taken in the two taken states
-    // Predict taken only if the entry belongs to this PC AND its counter says taken
-    assign taken_o = tag_match && ((states[rd_idx] == WEAK_T) || (states[rd_idx] == STRONG_T));
+    // Fetch: does either way of the set belong to this PC?
+    logic rd_hit0, rd_hit1;
+    assign rd_hit0 = valid[rd_set][0] && (tags[rd_set][0] == pc_i[SET_BITS+2 +: TAG_BITS]);
+    assign rd_hit1 = valid[rd_set][1] && (tags[rd_set][1] == pc_i[SET_BITS+2 +: TAG_BITS]);
+
+    // Output logic: predict taken if the matching way's counter is in its taken half (top bit 1)
+    assign taken_o = (rd_hit0 && states[rd_set][0][1]) ||
+                     (rd_hit1 && states[rd_set][1][1]);
+
+    // Execute: does either way of the set belong to the branch being trained?
+    logic wr_hit0, wr_hit1;
+    logic wr_way;                         // way that gets trained
+    assign wr_hit0 = valid[wr_set][0] && (tags[wr_set][0] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
+    assign wr_hit1 = valid[wr_set][1] && (tags[wr_set][1] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
+
+    // Train the way that hits; on a miss, replace the least recently used way
+    assign wr_way = wr_hit1 ? 1'b1 : wr_hit0 ? 1'b0 : lru[wr_set];
 
     // Next-state logic
-    assign cur_state = states[wr_idx];
+    // On a miss the replaced way starts cold (strong not taken) and applies
+    // only this branch's outcome, instead of evolving a counter that was
+    // trained by someone else.
+    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : 2'b00;
 
-    // Does the entry being trained belong to this branch?
-    logic wr_tag_match;
-    assign wr_tag_match = valid[wr_idx] &&
-                          (tags[wr_idx] == update_pc_i[INDEX_BITS+2 +: TAG_BITS]);
-    always_comb begin
-        if (!wr_tag_match) begin
-            // Different branch owns this entry: start cold and apply only
-            // this branch's outcome, instead of evolving a counter that
-            // was trained by someone else.
-            next_state = update_taken_i ? WEAK_NT : STRONG_NT;
-        end else begin
-        case (cur_state)
-            STRONG_NT: next_state = update_taken_i ? WEAK_NT  : STRONG_NT;
-            WEAK_NT:   next_state = update_taken_i ? WEAK_T   : STRONG_NT;
-            WEAK_T:    next_state = update_taken_i ? STRONG_T : WEAK_NT;
-            STRONG_T:  next_state = update_taken_i ? STRONG_T : WEAK_T;
-            default:   next_state = STRONG_NT;
-        endcase
-        end
-    end
+    sat_counter_2bit ctr (
+        .state_i(cur_state),
+        .taken_i(update_taken_i),
+        .next_state_o(next_state)
+    );
 
-    // State register: reset to strong not taken, advance when a branch is trained
+    // State register: reset to strong not taken, advance when a branch is trained.
+    // The trained way becomes the most recently used, so the other way is next to go.
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            for (int i = 0; i < ENTRIES; i++) begin
-                states[i] <= STRONG_NT;
-                valid[i]  <= 1'b0;
+            for (int i = 0; i < SETS; i++) begin
+                states[i][0] <= 2'b00;
+                states[i][1] <= 2'b00;
+                valid[i][0]  <= 1'b0;
+                valid[i][1]  <= 1'b0;
+                lru[i]       <= 1'b0;
             end
         end else if (update_i) begin
-            states[wr_idx] <= next_state;
-            tags[wr_idx]   <= update_pc_i[INDEX_BITS+2 +: TAG_BITS];
-            valid[wr_idx]  <= 1'b1;
+            states[wr_set][wr_way] <= next_state;
+            tags[wr_set][wr_way]   <= update_pc_i[SET_BITS+2 +: TAG_BITS];
+            valid[wr_set][wr_way]  <= 1'b1;
+            lru[wr_set]            <= ~wr_way;
         end
     end
 

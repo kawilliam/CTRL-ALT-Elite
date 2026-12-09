@@ -8,6 +8,7 @@ verilog_defaults -add -Icode/
 read_slang -D SYNTHESIS -Icode \
     code/frontend_pkg.sv \
     code/pre_decode.sv \
+    code/sat_counter_2bit.sv \
     code/bht.sv \
     code/btb.sv \
     code/ras.sv \
