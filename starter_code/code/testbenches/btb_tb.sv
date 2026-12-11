@@ -14,8 +14,8 @@
  * btb_tb: tests the fully associative BTB with 2 entries (the size used in
  * rv_core).
  * Covers: cold after reset (all misses, including a PC whose tag bits are
- * all 0), storing a target, two PCs that would share an entry in a
- * direct-mapped table living side by side, update_i = 0 ignored, a read in
+ * all 0), storing a target, two PCs stored at the same time with the same
+ * low bits (any PC can go in any entry), update_i = 0 ignored, a read in
  * the same cycle as a write sees the old value, a changed target
  * rewriting its own entry (without moving the replacement pointer), FIFO
  * replacement once the table is full (oldest entry first, then the other,
@@ -39,8 +39,8 @@ module btb_tb;
     localparam int AWIDTH = 32;
     localparam int ENTRIES = 2;
 
-    // In a direct-mapped table of 2 entries (index = PC[2]) J1 to J5 would
-    // all share entry 0; here any PC can go in either entry.
+    // Jump PCs. Their low bits are all the same, so only the full tag tells
+    // them apart; any of them can go in either entry.
     localparam logic [31:0] J1 = 32'h0100_0000;
     localparam logic [31:0] J2 = 32'h0100_0010;
     localparam logic [31:0] J3 = 32'h0100_0020;
@@ -98,7 +98,7 @@ module btb_tb;
         tests.push_back('{"write J1->T1: lookup is old value",      J1,  1,     J1,    T1,         0,   '0});
         tests.push_back('{"next cycle: J1 hits T1",                 J1,  0,     '0,    '0,         1,   T1});
 
-        // J2 would conflict with J1 if direct-mapped; here both are kept (entry 1).
+        // Store J2 -> T2 (entry 1); J1 and J2 are both kept.
         // The table is now full and the pointer wraps back to entry 0.
         tests.push_back('{"write J2->T2",                           J2,  1,     J2,    T2,         0,   '0});
         tests.push_back('{"J2 hits T2",                             J2,  0,     '0,    '0,         1,   T2});
