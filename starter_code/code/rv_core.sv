@@ -266,10 +266,10 @@ module rv_core
     .taken_o(bht_taken)
   );
 
-    // BTB: targets of jalr, written in execute
+    // BTB: targets of jalr, written in execute (fully associative)
   btb #(
       .AWIDTH(32),
-      .INDEX_BITS(1)
+      .ENTRIES(2)
   ) btb1 (
     .clk(clk),
     .rst(reset),

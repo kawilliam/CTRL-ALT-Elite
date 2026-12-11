@@ -1,7 +1,12 @@
 /*
  * Module: btb
  *
- * Description: TODO: ADD
+ * Description: Fully associative branch target buffer. Every entry holds
+ * a full PC tag (PC[AWIDTH-1:2]) and the target that PC jumped to; a PC
+ * can be stored in any entry. A lookup compares pc_i against all entries
+ * at once. An update for a PC that is already stored overwrites that
+ * entry's target; otherwise it takes the entry the round-robin (FIFO)
+ * pointer names, and the pointer moves on to the next entry.
  *
  * Inputs:
  * 1) clk
@@ -19,7 +24,7 @@
 
 module btb #(
     parameter int AWIDTH = 32,
-    parameter int INDEX_BITS = 6          // 2^6 = 64 entries
+    parameter int ENTRIES = 2              // any number >= 1
 )(
     // inputs
     input logic clk,
@@ -33,31 +38,59 @@ module btb #(
     output logic hit_o,
     output logic [AWIDTH-1:0] target_o
 );
-    localparam int ENTRIES = 1 << INDEX_BITS;
-    localparam int TAG_BITS = AWIDTH - INDEX_BITS - 2;
+    localparam int TAG_BITS = AWIDTH - 2;
+    localparam int PTR_BITS = (ENTRIES > 1) ? $clog2(ENTRIES) : 1;
 
     logic valid [ENTRIES];                // entry has been written
-    logic [TAG_BITS-1:0] tags [ENTRIES];  // upper PC bits of the stored PC
+    logic [TAG_BITS-1:0] tags [ENTRIES];  // PC[AWIDTH-1:2] of the stored PC
     logic [AWIDTH-1:0] targets [ENTRIES]; // where that PC went
-    logic [INDEX_BITS-1:0] rd_idx;        // entry read by fetch
-    logic [INDEX_BITS-1:0] wr_idx;        // entry written by execute
+    logic [PTR_BITS-1:0] victim;          // entry the next new PC replaces
 
-    assign rd_idx = pc_i[INDEX_BITS+1:2];
-    assign wr_idx = update_pc_i[INDEX_BITS+1:2];
-    assign hit_o = valid[rd_idx] && (tags[rd_idx] == pc_i[AWIDTH-1:INDEX_BITS+2]);
-    assign target_o = targets[rd_idx];
+    logic wr_hit;                         // update_pc_i is already stored
+    logic [PTR_BITS-1:0] wr_hit_idx;      // ...in this entry
+    logic [PTR_BITS-1:0] wr_idx;          // entry written by execute
+
+    // Lookup: compare pc_i against every entry. Tags are unique (an update
+    // reuses a matching entry), so at most one entry can hit.
+    always_comb begin
+        hit_o = 1'b0;
+        target_o = '0;
+        for (int i = 0; i < ENTRIES; i++) begin
+            if (valid[i] && tags[i] == pc_i[AWIDTH-1:2]) begin
+                hit_o = 1'b1;
+                target_o = targets[i];
+            end
+        end
+    end
+
+    // Update: same search for update_pc_i, to reuse its entry if present
+    always_comb begin
+        wr_hit = 1'b0;
+        wr_hit_idx = '0;
+        for (int i = 0; i < ENTRIES; i++) begin
+            if (valid[i] && tags[i] == update_pc_i[AWIDTH-1:2]) begin
+                wr_hit = 1'b1;
+                wr_hit_idx = PTR_BITS'(i);
+            end
+        end
+    end
+
+    assign wr_idx = wr_hit ? wr_hit_idx : victim;
 
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
             for (int i = 0; i < ENTRIES; i++) valid[i] <= 1'b0;
+            victim <= '0;
         end else if (update_i) begin
             valid[wr_idx] <= 1'b1;
+            if (!wr_hit)
+                victim <= (victim == PTR_BITS'(ENTRIES - 1)) ? '0 : victim + 1'b1;
         end
     end
 
     always_ff @(posedge clk) begin
         if (update_i) begin
-            tags[wr_idx] <= update_pc_i[AWIDTH-1:INDEX_BITS+2];
+            tags[wr_idx] <= update_pc_i[AWIDTH-1:2];
             targets[wr_idx] <= update_target_i;
         end
     end
