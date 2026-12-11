@@ -11,13 +11,15 @@
 `endif
 
 /*
- * btb_tb: tests the direct-mapped BTB. The table is shrunk to 4 entries
- * (INDEX_BITS = 2) so two jumps can be made to share an entry.
- * Covers: cold after reset (all misses, including an unwritten entry whose
- * tag bits match), storing a target, separate
- * entries, update_i = 0 ignored, a read in the same cycle as a write sees
- * the old value, a changed target replacing the old one, a conflicting
- * jump evicting the entry, and the full tag telling apart PCs that differ
+ * btb_tb: tests the fully associative BTB with 2 entries (the size used in
+ * rv_core).
+ * Covers: cold after reset (all misses, including a PC whose tag bits are
+ * all 0), storing a target, two PCs stored at the same time with the same
+ * low bits (any PC can go in any entry), update_i = 0 ignored, a read in
+ * the same cycle as a write sees the old value, a changed target
+ * rewriting its own entry (without moving the replacement pointer), FIFO
+ * replacement once the table is full (oldest entry first, then the other,
+ * then back to the first), and the full tag telling apart PCs that differ
  * only in their top bits.
  *
  * Timing: each row is one clock cycle. The BTB is looked up for pc_i
@@ -35,13 +37,16 @@ module btb_tb;
     always #1 clk = ~clk;
 
     localparam int AWIDTH = 32;
-    localparam int INDEX_BITS = 2;   // 4 entries: index = PC[3:2], tag = PC[31:4]
+    localparam int ENTRIES = 2;
 
-    localparam logic [31:0] J1 = 32'h0100_0000;   // index 0
-    localparam logic [31:0] J2 = 32'h0100_0004;   // index 1: a different entry
-    localparam logic [31:0] J3 = 32'h0100_0010;   // index 0, different tag: same entry as J1
-    localparam logic [31:0] J4 = 32'h1100_0010;   // index 0, differs from J3 only in PC[28]
-    localparam logic [31:0] Z  = 32'h0000_0008;   // index 2 (never written), tag 0
+    // Jump PCs. Their low bits are all the same, so only the full tag tells
+    // them apart; any of them can go in either entry.
+    localparam logic [31:0] J1 = 32'h0100_0000;
+    localparam logic [31:0] J2 = 32'h0100_0010;
+    localparam logic [31:0] J3 = 32'h0100_0020;
+    localparam logic [31:0] J4 = 32'h0100_0030;
+    localparam logic [31:0] J5 = 32'h1100_0020;   // differs from J3 only in PC[28]
+    localparam logic [31:0] Z  = 32'h0000_0000;   // tag 0, never written
 
     localparam logic [31:0] T1 = 32'h0100_0100;   // jump targets
     localparam logic [31:0] T2 = 32'h0100_0200;
@@ -57,7 +62,7 @@ module btb_tb;
 
     btb #(
         .AWIDTH(AWIDTH),
-        .INDEX_BITS(INDEX_BITS)
+        .ENTRIES(ENTRIES)
     ) hut (
         .clk(clk),
         .rst(rst),
@@ -86,36 +91,48 @@ module btb_tb;
         //                 name                                     pc   update upd_pc upd_target  hit  target
         // Cold after reset
         tests.push_back('{"cold after reset: miss",                 J1,  0,     '0,    '0,         0,   '0});
-        // An entry never written must miss whatever its tag bits hold (valid bit)
-        tests.push_back('{"unwritten entry, tag 0: miss",           Z,   0,     '0,    '0,         0,   '0});
+        // Unwritten entries must miss even for a PC whose tag is all 0 (valid bits)
+        tests.push_back('{"PC with tag 0: miss",                    Z,   0,     '0,    '0,         0,   '0});
 
-        // Store J1 -> T1. Same cycle: the lookup sees the old (empty) entry
+        // Store J1 -> T1 (entry 0). Same cycle: the lookup sees the old (empty) table
         tests.push_back('{"write J1->T1: lookup is old value",      J1,  1,     J1,    T1,         0,   '0});
         tests.push_back('{"next cycle: J1 hits T1",                 J1,  0,     '0,    '0,         1,   T1});
 
-        // A different entry
-        tests.push_back('{"J2 cold (other entry)",                  J2,  0,     '0,    '0,         0,   '0});
+        // Store J2 -> T2 (entry 1); J1 and J2 are both kept.
+        // The table is now full and the pointer wraps back to entry 0.
         tests.push_back('{"write J2->T2",                           J2,  1,     J2,    T2,         0,   '0});
         tests.push_back('{"J2 hits T2",                             J2,  0,     '0,    '0,         1,   T2});
-        tests.push_back('{"J1 unaffected",                          J1,  0,     '0,    '0,         1,   T1});
+        tests.push_back('{"J1 kept alongside J2",                   J1,  0,     '0,    '0,         1,   T1});
 
         // update_i = 0: the other update fields must be ignored
         tests.push_back('{"update_i=0 ignored (J1->T3)",            J1,  0,     J1,    T3,         1,   T1});
         tests.push_back('{"J1 still T1",                            J1,  0,     '0,    '0,         1,   T1});
 
-        // The target changes (e.g. a function pointer now points elsewhere)
-        tests.push_back('{"write J1->T3: lookup is old T1",         J1,  1,     J1,    T3,         1,   T1});
-        tests.push_back('{"J1 now hits T3",                         J1,  0,     '0,    '0,         1,   T3});
+        // The target changes: J2 rewrites its own entry (1), not the entry the
+        // pointer names (0), and the pointer stays at entry 0
+        tests.push_back('{"write J2->T3: lookup is old T2",         J2,  1,     J2,    T3,         1,   T2});
+        tests.push_back('{"J2 now hits T3",                         J2,  0,     '0,    '0,         1,   T3});
+        tests.push_back('{"J1 still T1",                            J1,  0,     '0,    '0,         1,   T1});
 
-        // Conflict: J3 shares J1's entry with a different tag
-        tests.push_back('{"J3 misses: tag differs from J1",         J3,  0,     '0,    '0,         0,   '0});
-        tests.push_back('{"write J3->T2 (takes the entry)",         J3,  1,     J3,    T2,         0,   '0});
-        tests.push_back('{"J3 hits T2",                             J3,  0,     '0,    '0,         1,   T2});
+        // Table full: J3 replaces the oldest entry (0, J1), not J2
+        tests.push_back('{"write J3->T1 (replaces J1)",             J3,  1,     J3,    T1,         0,   '0});
+        tests.push_back('{"J3 hits T1",                             J3,  0,     '0,    '0,         1,   T1});
         tests.push_back('{"J1 evicted",                             J1,  0,     '0,    '0,         0,   '0});
+        tests.push_back('{"J2 kept",                                J2,  0,     '0,    '0,         1,   T3});
 
-        // Full tag: J4 differs from J3 only in a top bit
-        tests.push_back('{"J4 misses: full tag differs from J3",    J4,  0,     '0,    '0,         0,   '0});
-        tests.push_back('{"J2 unaffected",                          J2,  0,     '0,    '0,         1,   T2});
+        // J4 replaces the next oldest entry (1, J2)
+        tests.push_back('{"write J4->T2 (replaces J2)",             J4,  1,     J4,    T2,         0,   '0});
+        tests.push_back('{"J4 hits T2",                             J4,  0,     '0,    '0,         1,   T2});
+        tests.push_back('{"J2 evicted",                             J2,  0,     '0,    '0,         0,   '0});
+        tests.push_back('{"J3 kept",                                J3,  0,     '0,    '0,         1,   T1});
+
+        // Full tag: J5 differs from J3 only in a top bit, so it misses. It is
+        // then stored over entry 0 (J3) again: the pointer wrapped back
+        tests.push_back('{"J5 misses: full tag differs from J3",    J5,  0,     '0,    '0,         0,   '0});
+        tests.push_back('{"write J5->T3 (replaces J3)",             J5,  1,     J5,    T3,         0,   '0});
+        tests.push_back('{"J5 hits T3",                             J5,  0,     '0,    '0,         1,   T3});
+        tests.push_back('{"J3 evicted",                             J3,  0,     '0,    '0,         0,   '0});
+        tests.push_back('{"J4 kept",                                J4,  0,     '0,    '0,         1,   T2});
 
         number_of_tests = tests.size();
     end
