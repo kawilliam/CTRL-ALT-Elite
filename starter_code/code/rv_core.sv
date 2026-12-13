@@ -141,8 +141,10 @@ module rv_core
     logic [AWIDTH-1:0] ras_target;    // RAS: top of stack
     // Declared before use. slang (the EA flow's frontend) enforces declaration
     // order; yosys' own frontend hoists implicitly and never complained.
-    localparam int RAS_DEPTH    = 8;
-    localparam int RAS_PTR_BITS = $clog2(RAS_DEPTH + 1);
+    localparam int RAS_DEPTH       = 8;
+    localparam int RAS_SPILL_PAGES = 3;
+    localparam int RAS_MAX_DEPTH   = RAS_DEPTH * (RAS_SPILL_PAGES + 1);
+    localparam int RAS_PTR_BITS    = $clog2(RAS_MAX_DEPTH + 1);
     logic [31:0] d_npc;
     logic        mispredict_d, flush_d;
 
@@ -309,7 +311,7 @@ module rv_core
       f_ras_ptr = ras_ptr;
       if (ras_pop && !ras_push)
           f_ras_ptr = ras_ptr - 1'b1;
-      else if (ras_push && !ras_pop && (ras_ptr != RAS_DEPTH[RAS_PTR_BITS-1:0]))
+      else if (ras_push && !ras_pop && (ras_ptr != RAS_MAX_DEPTH[RAS_PTR_BITS-1:0]))
           f_ras_ptr = ras_ptr + 1'b1;
   end
 
@@ -317,6 +319,8 @@ module rv_core
       .AWIDTH(32),
       .DWIDTH(32),
       .DEPTH(RAS_DEPTH),
+      .SPILL_PAGES(RAS_SPILL_PAGES),
+      .MAX_DEPTH(RAS_MAX_DEPTH),
       .PTR_BITS(RAS_PTR_BITS)
   ) ras1 (
     .clk(clk),
