@@ -49,7 +49,7 @@ module bht_tb;
     bht #(
         .AWIDTH(AWIDTH),
         .INDEX_BITS(INDEX_BITS)
-    ) hut (
+    ) dut (
         .clk(clk),
         .rst(rst),
         .pc_i(pc),

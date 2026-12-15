@@ -63,7 +63,7 @@ module btb_tb;
     btb #(
         .AWIDTH(AWIDTH),
         .ENTRIES(ENTRIES)
-    ) hut (
+    ) dut (
         .clk(clk),
         .rst(rst),
         .pc_i(pc),

@@ -33,7 +33,7 @@ module branch_control_tb;
 
     branch_control #(
         .DWIDTH(DWIDTH)
-    ) hut (
+    ) dut (
         .opcode_i(opcode),
         .funct3_i(funct3),
         .rs1_i(rs1),

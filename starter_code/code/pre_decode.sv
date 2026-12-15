@@ -62,8 +62,19 @@ module pre_decode
    assign ra_o = is_insn_i ? (pc_i + `PC_INCR) : '0;
 
    // Targets that are known in fetch. The target of a jalr depends on rs1
-   assign target_o = is_jal    ? (pc_i + {{11{insn_i[31]}}, `JTYPE_IMM, 1'b0}) :
-                     is_branch ? (pc_i + {{19{insn_i[31]}}, `BTYPE_IMM, 1'b0}) :
+   // Sign-extend the 13-bit B offset and 21-bit J offset fields to the address width.
+   function automatic logic [AWIDTH-1:0] sext13(input logic [12:0] field);
+       sext13 = {{(AWIDTH-13){field[12]}}, field};
+   endfunction
+
+   function automatic logic [AWIDTH-1:0] sext21(input logic [20:0] field);
+       sext21 = {{(AWIDTH-21){field[20]}}, field};
+   endfunction
+
+   // `JTYPE_IMM and `BTYPE_IMM (constants.svh) are the immediate fields; the
+   // implied low zero and sign extension are added here.
+   assign target_o = is_jal    ? (pc_i + sext21({`JTYPE_IMM, 1'b0})) :
+                     is_branch ? (pc_i + sext13({`BTYPE_IMM, 1'b0})) :
                                  '0;
 
    // Control flow type
@@ -71,5 +82,13 @@ module pre_decode
                    is_jalr   ? CFI_JALR :
                    is_branch ? CFI_BRANCH :
                                CFI_NONE;
+
+   // Simulation-only invariants; synthesis skips this block.
+   `ifndef SYNTHESIS
+   always_comb begin
+       assert (!(is_redir_o && !is_jal)) else $error("pre_decode: only jal redirects");
+       assert (!(cfit_o != CFI_NONE && !is_insn_i)) else $error("pre_decode: cfi on invalid insn");
+   end
+   `endif
 
 endmodule : pre_decode

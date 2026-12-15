@@ -46,7 +46,7 @@ module pre_decode_tb;
   pre_decode #(
       .AWIDTH(32),
       .DWIDTH(32)
-  ) hut (
+  ) dut (
     .insn_i(insn_i),
     .pc_i(pc_i),
     .is_insn_i(is_insn_i),

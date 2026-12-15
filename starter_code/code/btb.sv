@@ -74,6 +74,11 @@ module btb #(
         end
     end
 
+      // Replacement pointer advances after a new (non-matching) PC is stored.
+      function automatic logic [PTR_BITS-1:0] next_victim(input logic [PTR_BITS-1:0] current);
+          next_victim = (current == PTR_BITS'(ENTRIES - 1)) ? '0 : current + 1'b1;
+      endfunction
+
     // Update: reuse the entry of a PC already stored, else take the victim
     assign wr_idx = wr_hit ? wr_hit_idx : victim;
 
@@ -85,7 +90,7 @@ module btb #(
         end else if (update_i) begin
             valid[wr_idx] <= 1'b1;
             if (!wr_hit)
-                victim <= (victim == PTR_BITS'(ENTRIES - 1)) ? '0 : victim + 1'b1;
+                  victim <= next_victim(victim);
         end
     end
 
@@ -101,5 +106,12 @@ module btb #(
             targets[wr_idx] <= update_target_i;
         end
     end
+
+    // Simulation-only invariant: the write index always names a real entry.
+    `ifndef SYNTHESIS
+    always_comb begin
+        assert (int'(wr_idx) < ENTRIES) else $error("btb: write index out of range");
+    end
+    `endif
 
 endmodule : btb

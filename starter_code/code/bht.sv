@@ -102,4 +102,12 @@ module bht #(
         end
     end
 
+    // Simulation-only invariants: tags in one set stay unique, so at most one way hits.
+    `ifndef SYNTHESIS
+    always_comb begin
+        assert (!(rd_hit0 && rd_hit1)) else $error("bht: two ways match one PC");
+        assert (!(wr_hit0 && wr_hit1)) else $error("bht: duplicate tags while training");
+    end
+    `endif
+
 endmodule : bht

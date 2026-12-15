@@ -46,7 +46,7 @@ module ras_tb;
       .DWIDTH(32),
       .DEPTH(DEPTH),
       .PTR_BITS(PTR_BITS)
-  ) hut (
+  ) dut (
       .clk(clk),
       .rst(rst),
       .push_en_i(push_en_i),

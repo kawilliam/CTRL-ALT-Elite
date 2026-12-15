@@ -27,7 +27,7 @@ module sat_counter_2bit_tb;
     logic       taken;        // real branch outcome
     logic [1:0] next_state;   // counter value after the update
 
-    sat_counter_2bit hut (
+    sat_counter_2bit dut (
         .state_i(state),
         .taken_i(taken),
         .next_state_o(next_state)
