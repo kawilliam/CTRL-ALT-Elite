@@ -48,6 +48,7 @@ parameter logic [31:0] ZERO = 32'd0;
 // Branch predictor sizes
 `define BHT_INDEX_BITS 8   // 2^8 = 256 counters
 `define BHT_TAG_BITS 8     // tag bits stored per counter
+`define BHT_WAYS 2         // ways per set
 `define BTB_ENTRIES 2      // jalr targets stored
 `define RAS_DEPTH 8        // return addresses stored
 

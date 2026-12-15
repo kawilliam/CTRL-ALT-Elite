@@ -55,36 +55,35 @@ module ras #(
     assign push_idx = IDX_BITS'(count);
     assign target_o = em_flag_o ? '0 : stack[top_idx];
 
-    // Write/read enables, decided once and reused by the register process.
+    // Push/pop enables
     assign pop_do = pop_en_i && !em_flag_o && !push_en_i;
     assign push_pop_do = push_en_i && pop_en_i && !em_flag_o;
     assign push_do = push_en_i && !pop_en_i && (count != DEPTH[PTR_BITS-1:0]);
 
+    // Occupancy register
     always_ff @(posedge clk or posedge rst) begin
-        if (rst) begin
-            count <= '0;
-            for (int i = 0; i < DEPTH; i++) begin
-                stack[i] <= '0;
-            end
-        end else if (rstr_en_i) begin
-            count <= rstr_ptr_i;
-        end else if (pop_do) begin
-            count <= count - 1'b1;
-        end else if (push_pop_do) begin
-            stack[top_idx] <= push_a_i;
-        end else if (push_do) begin
-            stack[push_idx] <= push_a_i;
-            count <= count + 1'b1;
-        end
+        if (rst)            count <= '0;
+        else if (rstr_en_i) count <= rstr_ptr_i;
+        else if (pop_do)    count <= count - 1'b1;
+        else if (push_do)   count <= count + 1'b1;
     end
 
-    // Simulation-only invariant: the occupancy never exceeds the stack depth.
-    `ifndef SYNTHESIS
-    always_ff @(posedge clk) begin
-        if (!rst) begin
-            assert (count <= PTR_BITS'(DEPTH)) else $error("ras: count exceeds DEPTH");
-        end
+    // Stack storage
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst)
+            for (int i = 0; i < DEPTH; i++) stack[i] <= '0;
+        else if (push_pop_do)
+            stack[top_idx] <= push_a_i;
+        else if (push_do)
+            stack[push_idx] <= push_a_i;
     end
+
+    // Simulation-only checks
+    `ifndef SYNTHESIS
+    property p_count_in_range;
+        @(posedge clk) disable iff (rst) count <= PTR_BITS'(DEPTH);
+    endproperty
+    assert property (p_count_in_range) else $error("ras: count exceeds DEPTH");
     `endif
 
 endmodule : ras

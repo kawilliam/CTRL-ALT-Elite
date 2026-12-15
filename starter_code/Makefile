@@ -1,6 +1,6 @@
 # The demo path: build the core, run the tests, run one program.
 #
-#   make test                                   the 75-test suite
+#   make test                                   the 73-test suite
 #   make run -C verif/ TEST_DIR=benchmarks/grader_tests TEST=Fibonacci
 #   make tb-ras_tb -C verif/                    one unit testbench
 #   make clean                                  remove build outputs

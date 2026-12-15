@@ -41,28 +41,27 @@ module pre_decode
    output logic is_redir_o
 );
    // Instruction type, all 0 when the fetched instruction is not valid
-   logic is_jalr;
-   logic is_jal;
-   logic is_branch;
+   logic is_jalr;          // fetched instruction is a jalr
+   logic is_jal;           // fetched instruction is a jal
+   logic is_branch;        // fetched instruction is a branch
    assign is_jalr = is_insn_i && (`OPCODE == `I_TYPE_JALR);
    assign is_jal = is_insn_i && (`OPCODE == `J_TYPE);
    assign is_branch = is_insn_i && (`OPCODE == `B_TYPE);
 
-   // x1 and x5 are the link registers: a jump that writes one is a call, and
-   // a jalr that reads one and writes nothing is a return
-   logic rd_is_link;
-   logic rs1_is_link;
+   // Link-register (x1/x5) classification
+   logic rd_is_link;       // destination is x1 or x5
+   logic rs1_is_link;      // source is x1 or x5
    assign rd_is_link = `RD inside {`REG_RA, `REG_T0};
    assign rs1_is_link = `RS1 inside {`REG_RA, `REG_T0};
    assign is_call_o = (is_jal || is_jalr) && rd_is_link;
    assign is_ret_o = is_jalr && (`RD == `REG_ZERO) && rs1_is_link;
 
-   // Only a jal always redirects fetch
+   // jal redirects fetch
    assign is_redir_o = is_jal;
    assign ra_o = is_insn_i ? (pc_i + `PC_INCR) : '0;
 
-   // Targets that are known in fetch. The target of a jalr depends on rs1
-   // Sign-extend the 13-bit B offset and 21-bit J offset fields to the address width.
+   // Fetch-stage targets
+   // Sign-extend a 13-bit B offset or a 21-bit J offset.
    function automatic logic [AWIDTH-1:0] sext13(input logic [12:0] field);
        sext13 = {{(AWIDTH-13){field[12]}}, field};
    endfunction
@@ -71,8 +70,7 @@ module pre_decode
        sext21 = {{(AWIDTH-21){field[20]}}, field};
    endfunction
 
-   // `JTYPE_IMM and `BTYPE_IMM (constants.svh) are the immediate fields; the
-   // implied low zero and sign extension are added here.
+   // Branch/jump target: PC + offset.
    assign target_o = is_jal    ? (pc_i + sext21({`JTYPE_IMM, 1'b0})) :
                      is_branch ? (pc_i + sext13({`BTYPE_IMM, 1'b0})) :
                                  '0;
@@ -83,7 +81,7 @@ module pre_decode
                    is_branch ? CFI_BRANCH :
                                CFI_NONE;
 
-   // Simulation-only invariants; synthesis skips this block.
+   // Simulation-only checks.
    `ifndef SYNTHESIS
    always_comb begin
        assert (!(is_redir_o && !is_jal)) else $error("pre_decode: only jal redirects");

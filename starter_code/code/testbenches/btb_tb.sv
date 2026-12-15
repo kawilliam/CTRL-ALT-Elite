@@ -39,8 +39,7 @@ module btb_tb;
     localparam int AWIDTH = 32;
     localparam int ENTRIES = 2;
 
-    // Jump PCs. Their low bits are all the same, so only the full tag tells
-    // them apart; any of them can go in either entry.
+    // Jump PCs used by the tests
     localparam logic [31:0] J1 = 32'h0100_0000;
     localparam logic [31:0] J2 = 32'h0100_0010;
     localparam logic [31:0] J3 = 32'h0100_0020;
@@ -157,14 +156,7 @@ module btb_tb;
             test_counter  <= test_counter + 1;
         end
         else begin
-            $display("=========================================");
-            $display("Completed %0d Tests. Simulation Complete!", number_of_tests);
-            if (fails == 0)
-                $display("Test Passed  (%0d checks)", passes);
-            else
-                $display("Test Failed  (%0d of %0d checks failed)", fails, number_of_tests);
-            $display("=========================================");
-            $finish;
+            finish_test();
         end
     end
 
@@ -209,5 +201,18 @@ module btb_tb;
         $dumpvars(0, btb_tb);
         $system("date");
     end
+
+
+  // Print result summary and finish.
+  task automatic finish_test();
+    $display("=========================================");
+    $display("Completed %0d Tests. Simulation Complete!", number_of_tests);
+    if (fails == 0)
+      $display("Test Passed  (%0d checks)", passes);
+    else
+      $display("Test Failed  (%0d of %0d checks failed)", fails, number_of_tests);
+    $display("=========================================");
+    $finish;
+  endtask
 
 endmodule : btb_tb
