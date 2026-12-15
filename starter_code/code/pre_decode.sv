@@ -40,34 +40,36 @@ module pre_decode
    output logic is_ret_o,
    output logic is_redir_o
 );
-      always_comb begin
-         target_o = 32'd0;
-         ra_o = 32'd0;
-         cfit_o = CFI_NONE;
-         is_call_o = 1'd0;
-         is_ret_o = 1'd0;
-         is_redir_o = 1'd0;
-         if (is_insn_i) begin
-            ra_o = pc_i + 32'd4;
-            case (`OPCODE)
-               `I_TYPE_JALR: begin
-                  cfit_o = CFI_JALR;
-                  is_call_o = (insn_i[11:7] inside {5'd1, 5'd5}) ? 1'd1 : 1'd0;
-                  is_ret_o = (insn_i[11:7] == 5'd0 && insn_i[19:15] inside {5'd1, 5'd5}) ? 1'd1 : 1'd0;
-               end
-               `J_TYPE: begin
-                  target_o = pc_i + {{11{insn_i[31]}},`JTYPE_IMM,1'd0};
-                  cfit_o = CFI_JAL;
-                  is_call_o = (insn_i[11:7] inside {5'd1, 5'd5}) ? 1'd1 : 1'd0;
-                  is_redir_o = 1'd1;
-               end
-               `B_TYPE: begin
-                  target_o = pc_i + {{19{insn_i[31]}},`BTYPE_IMM, 1'd0};
-                  cfit_o = CFI_BRANCH;
-               end
-               default: ;
-            endcase
-         end
-      end
+   // Instruction type, all 0 when the fetched instruction is not valid
+   logic is_jalr;
+   logic is_jal;
+   logic is_branch;
+   assign is_jalr = is_insn_i && (`OPCODE == `I_TYPE_JALR);
+   assign is_jal = is_insn_i && (`OPCODE == `J_TYPE);
+   assign is_branch = is_insn_i && (`OPCODE == `B_TYPE);
+
+   // x1 and x5 are the link registers: a jump that writes one is a call, and
+   // a jalr that reads one and writes nothing is a return
+   logic rd_is_link;
+   logic rs1_is_link;
+   assign rd_is_link = `RD inside {`REG_RA, `REG_T0};
+   assign rs1_is_link = `RS1 inside {`REG_RA, `REG_T0};
+   assign is_call_o = (is_jal || is_jalr) && rd_is_link;
+   assign is_ret_o = is_jalr && (`RD == `REG_ZERO) && rs1_is_link;
+
+   // Only a jal always redirects fetch
+   assign is_redir_o = is_jal;
+   assign ra_o = is_insn_i ? (pc_i + `PC_INCR) : '0;
+
+   // Targets that are known in fetch. The target of a jalr depends on rs1
+   assign target_o = is_jal    ? (pc_i + {{11{insn_i[31]}}, `JTYPE_IMM, 1'b0}) :
+                     is_branch ? (pc_i + {{19{insn_i[31]}}, `BTYPE_IMM, 1'b0}) :
+                                 '0;
+
+   // Control flow type
+   assign cfit_o = is_jal    ? CFI_JAL :
+                   is_jalr   ? CFI_JALR :
+                   is_branch ? CFI_BRANCH :
+                               CFI_NONE;
 
 endmodule : pre_decode

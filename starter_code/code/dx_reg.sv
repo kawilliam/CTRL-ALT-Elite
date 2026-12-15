@@ -90,7 +90,7 @@ module dx_reg #(
   output logic [4:0] rd_o,
   output logic [4:0] rs1_o,
   output logic [4:0] rs2_o,
-  output logic [12:0] ctrl_reg_o,
+  output logic [`CTRL_WIDTH-1:0] ctrl_reg_o,
   output logic [AWIDTH-1:0] pred_npc_o,
   output logic [RAS_PTR_BITS-1:0] ras_ptr_o,
   output logic resolved_o

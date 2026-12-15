@@ -33,7 +33,7 @@ module fetch #(
                 pc <= next_pc_i;
             end
             else begin
-                pc <= next_pc_i + 32'd4;
+                pc <= next_pc_i + `PC_INCR;
             end
         end
     end

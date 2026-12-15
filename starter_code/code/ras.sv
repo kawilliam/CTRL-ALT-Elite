@@ -22,7 +22,7 @@
 module ras #(
     parameter int DWIDTH = 32,
     parameter int AWIDTH = 32,
-    parameter int DEPTH = 8,
+    parameter int DEPTH = `RAS_DEPTH,
     parameter int PTR_BITS = $clog2(DEPTH + 1)
 )(
     // inputs

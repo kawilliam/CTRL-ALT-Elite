@@ -43,23 +43,27 @@ module decode #(
   output logic [6:0] funct7_o,
   output logic [2:0] funct3_o
 );
-    always_comb begin
-        pc_o = pc_i;
-        insn_o = insn_i;
-        opcode_o = `OPCODE;
-        funct3_o = `FUNCT3;
-        // Destination register rd for R-type, I-type, U-type,
-        // and J-type instructions.
-        rd_o = (`OPCODE != `S_TYPE && `OPCODE != `B_TYPE) ? insn_i[11:7] : 5'd0;
-        // Logic hole 2 (LH2): Determine the assignment of source register operands
-        //               rs1_o and rs2_o.
-        // Source register rs1 for R-type, I-type, S-type, B-type instructions.
-        rs1_o = (`OPCODE != `U_TYPE_AUIPC && `OPCODE != `U_TYPE_LUI && `OPCODE != `J_TYPE) ? insn_i[19:15] : 5'd0;
-        // Source registter rs2 for R-type, S-type, B-type instructions.
-        rs2_o = (`OPCODE == `R_TYPE || `OPCODE == `S_TYPE || `OPCODE == `B_TYPE) ? insn_i[24:20] : 5'd0;
 
-        // FUNCT7 for R-type and I-type shift (slli, srli, srai) instructions.
-        funct7_o = `FUNCT7;
-    end
+    logic has_rd;                   // format writes a destination register
+    logic has_rs1;                  // format reads source register 1
+    logic has_rs2;                  // format reads source register 2
+
+    assign has_rd = !(`OPCODE inside {`S_TYPE, `B_TYPE});
+    assign has_rs1 = !(`OPCODE inside {`U_TYPE_AUIPC, `U_TYPE_LUI, `J_TYPE});
+    assign has_rs2 = `OPCODE inside {`R_TYPE, `S_TYPE, `B_TYPE};
+
+    // Register fields a format does not use read as x0, so they never match
+    // in the hazard and forwarding checks
+    assign rd_o = has_rd ? `RD : `REG_ZERO;
+    assign rs1_o = has_rs1 ? `RS1 : `REG_ZERO;
+    assign rs2_o = has_rs2 ? `RS2 : `REG_ZERO;
+
+    assign opcode_o = `OPCODE;
+    assign funct3_o = `FUNCT3;
+    assign funct7_o = `FUNCT7;
+
+    // Passed through to the next stage
+    assign pc_o = pc_i;
+    assign insn_o = insn_i;
 
 endmodule : decode

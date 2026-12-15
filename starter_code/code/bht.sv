@@ -21,7 +21,7 @@
 
 module bht #(
     parameter int AWIDTH = 32,
-    parameter int INDEX_BITS = 8          // 2^8 = 256 counters in total
+    parameter int INDEX_BITS = `BHT_INDEX_BITS   // 2^8 = 256 counters in total
 )(
     // inputs
     input logic clk,
@@ -36,7 +36,7 @@ module bht #(
 );
     localparam int SET_BITS = INDEX_BITS - 1;
     localparam int SETS = 1 << SET_BITS;
-    localparam int TAG_BITS = 8;
+    localparam int TAG_BITS = `BHT_TAG_BITS;
 
     logic [TAG_BITS-1:0] tags [SETS][2];  // upper PC bits of the stored PC
     logic valid [SETS][2];                // way has been written
@@ -76,7 +76,7 @@ module bht #(
     // On a miss the replaced way starts cold (strong not taken) and applies
     // only this branch's outcome, instead of evolving a counter that was
     // trained by someone else.
-    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : 2'b00;
+    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : `CTR_STRONG_NT;
 
     sat_counter_2bit ctr (
         .state_i(cur_state),
@@ -89,11 +89,10 @@ module bht #(
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
             for (int i = 0; i < SETS; i++) begin
-                states[i][0] <= 2'b00;
-                states[i][1] <= 2'b00;
-                valid[i][0]  <= 1'b0;
-                valid[i][1]  <= 1'b0;
-                lru[i]       <= 1'b0;
+                states[i] <= '{default: `CTR_STRONG_NT};
+                tags[i]   <= '{default: '0};
+                valid[i]  <= '{default: 1'b0};
+                lru[i]    <= 1'b0;
             end
         end else if (update_i) begin
             states[wr_set][wr_way] <= next_state;

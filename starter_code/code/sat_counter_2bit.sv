@@ -11,6 +11,8 @@
  * 1) next state next_state_o
  */
 
+`include "constants.svh"
+
 module sat_counter_2bit (
     // inputs
     input logic [1:0] state_i,
@@ -20,10 +22,10 @@ module sat_counter_2bit (
     output logic [1:0] next_state_o
 );
     typedef enum logic [1:0] {
-        STRONG_NT = 2'b00,                // strong not taken
-        WEAK_NT   = 2'b01,                // weak not taken
-        WEAK_T    = 2'b10,                // weak taken
-        STRONG_T  = 2'b11                 // strong taken
+        STRONG_NT = `CTR_STRONG_NT,       // strong not taken
+        WEAK_NT   = `CTR_WEAK_NT,         // weak not taken
+        WEAK_T    = `CTR_WEAK_T,          // weak taken
+        STRONG_T  = `CTR_STRONG_T         // strong taken
     } state_t;
 
     always_comb begin
