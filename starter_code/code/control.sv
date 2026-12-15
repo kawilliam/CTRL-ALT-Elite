@@ -70,6 +70,11 @@ assign rs1sel_o = 1'b0;
 // ALU port B takes the immediate for every format that has one. R-type needs the
 assign rs2sel_o = !((opcode_i == `R_TYPE) || (opcode_i == `B_TYPE));
 
+  // wbsel: what gets written to rd, alusel: what the ALU does
+  // Loads/stores use ADD for the address (rs1 + imm)
+  // Branches, jumps and auipc use ADD for the target (pc + imm, jalr is rs1 + imm)
+  // jal/jalr write back pc + 4, lui writes the immediate so it skips the ALU
+  // Stores and branches don't write a register so their wbsel doesn't matter
   always_comb begin
     case (opcode_i)
       `R_TYPE: begin
@@ -89,6 +94,7 @@ assign rs2sel_o = !((opcode_i == `R_TYPE) || (opcode_i == `B_TYPE));
       `I_TYPE: begin
         wbsel_o = `WB_ALU;
         case (funct3_i)
+          // no subi, so funct7 isn't checked
           `F3_ADD:    alusel_o = `ALU_ADD;
           `F3_SLEFT:  alusel_o = `ALU_SLL;
           `F3_SLT:    alusel_o = `ALU_SLT;

@@ -112,6 +112,7 @@ module dx_reg #(
       resolved_o <= 1'b0;
       ras_ptr_o <= '0;
     end else if (flush_i || stall_i) begin
+      // On a stall, fd_reg holds the instruction and we send a bubble to X
       pc_o <= '0;
       imm_o <= '0;
       rs1data_o <= '0;
@@ -140,6 +141,7 @@ module dx_reg #(
       pred_npc_o <= pred_npc_i;
       resolved_o <= resolved_i;
       ras_ptr_o <= ras_ptr_i;
+      // Order has to match the control bus bits in constants.svh
       ctrl_reg_o <= {alusel_i, wbsel_i, memwren_i, memren_i, rs2sel_i, rs1sel_i, regwren_i, immsel_i, pcsel_i};
     end
   end
