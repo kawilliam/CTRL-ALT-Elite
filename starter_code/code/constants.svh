@@ -25,6 +25,9 @@ parameter logic [31:0] ZERO = 32'd0;
 `define REG_ZERO 5'd0   // x0: always zero
 `define REG_RA   5'd1   // x1: return address
 `define REG_T0   5'd5   // x5: alternate return address
+`define REG_SP   5'd2   // x2: stack pointer
+`define REG_COUNT 32      // number of integer registers
+`define SP_INIT  32'h01100000 // initial stack pointer
 
 // Control pipeline bus
 `define CTRL_WIDTH 13

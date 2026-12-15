@@ -75,67 +75,60 @@ assign rs2sel_o = !((opcode_i == `R_TYPE) || (opcode_i == `B_TYPE));
   // Branches, jumps and auipc use ADD for the target (pc + imm, jalr is rs1 + imm)
   // jal/jalr write back pc + 4, lui writes the immediate so it skips the ALU
   // Stores and branches don't write a register so their wbsel doesn't matter
-  always_comb begin
-    case (opcode_i)
-      `R_TYPE: begin
-        wbsel_o = `WB_ALU;
-        case (funct3_i)
-          `F3_ADD:    alusel_o = (funct7_i == `F7_SUB) ? `ALU_SUB : `ALU_ADD;
-          `F3_SLEFT:  alusel_o = `ALU_SLL;
-          `F3_SLT:    alusel_o = `ALU_SLT;
-          `F3_SLTU:   alusel_o = `ALU_SLTU;
-          `F3_XOR:    alusel_o = `ALU_XOR;
-          `F3_SRIGHT: alusel_o = (funct7_i == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
-          `F3_OR:     alusel_o = `ALU_OR;
-          `F3_AND:    alusel_o = `ALU_AND;
-          default:    alusel_o = `ALU_NOP;
+      // Writeback select from the opcode
+    function automatic logic [1:0] writeback_sel(input logic [6:0] opcode);
+        case (opcode)
+            `I_TYPE_L:             writeback_sel = `WB_MEM;
+            `I_TYPE_JALR, `J_TYPE: writeback_sel = `WB_PC4;
+            `U_TYPE_LUI:           writeback_sel = `WB_IMM;
+            default:               writeback_sel = `WB_ALU;
         endcase
-      end
-      `I_TYPE: begin
-        wbsel_o = `WB_ALU;
-        case (funct3_i)
-          // no subi, so funct7 isn't checked
-          `F3_ADD:    alusel_o = `ALU_ADD;
-          `F3_SLEFT:  alusel_o = `ALU_SLL;
-          `F3_SLT:    alusel_o = `ALU_SLT;
-          `F3_SLTU:   alusel_o = `ALU_SLTU;
-          `F3_XOR:    alusel_o = `ALU_XOR;
-          `F3_SRIGHT: alusel_o = (funct7_i == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
-          `F3_OR:     alusel_o = `ALU_OR;
-          `F3_AND:    alusel_o = `ALU_AND;
-          default:    alusel_o = `ALU_NOP;
+    endfunction
+
+    // ALU select from opcode, funct3 and funct7
+    function automatic logic [3:0] alu_sel(input logic [6:0] opcode,
+                                           input logic [2:0] funct3,
+                                           input logic [6:0] funct7);
+        case (opcode)
+            `R_TYPE: begin
+                case (funct3)
+                    `F3_ADD:    alu_sel = (funct7 == `F7_SUB) ? `ALU_SUB : `ALU_ADD;
+                    `F3_SLEFT:  alu_sel = `ALU_SLL;
+                    `F3_SLT:    alu_sel = `ALU_SLT;
+                    `F3_SLTU:   alu_sel = `ALU_SLTU;
+                    `F3_XOR:    alu_sel = `ALU_XOR;
+                    `F3_SRIGHT: alu_sel = (funct7 == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
+                    `F3_OR:     alu_sel = `ALU_OR;
+                    `F3_AND:    alu_sel = `ALU_AND;
+                    default:    alu_sel = `ALU_NOP;
+                endcase
+            end
+            `I_TYPE: begin
+                case (funct3)
+                    // no subi, so funct7 isn't checked
+                    `F3_ADD:    alu_sel = `ALU_ADD;
+                    `F3_SLEFT:  alu_sel = `ALU_SLL;
+                    `F3_SLT:    alu_sel = `ALU_SLT;
+                    `F3_SLTU:   alu_sel = `ALU_SLTU;
+                    `F3_XOR:    alu_sel = `ALU_XOR;
+                    `F3_SRIGHT: alu_sel = (funct7 == `F7_SRA) ? `ALU_SRA : `ALU_SRL;
+                    `F3_OR:     alu_sel = `ALU_OR;
+                    `F3_AND:    alu_sel = `ALU_AND;
+                    default:    alu_sel = `ALU_NOP;
+                endcase
+            end
+            `U_TYPE_AUIPC: alu_sel = `ALU_ADD;
+            `I_TYPE_L:     alu_sel = `ALU_ADD;
+            `S_TYPE:       alu_sel = `ALU_ADD;
+            `B_TYPE:       alu_sel = `ALU_ADD;
+            `I_TYPE_JALR:  alu_sel = `ALU_ADD;
+            `J_TYPE:       alu_sel = `ALU_ADD;
+            default:       alu_sel = `ALU_NOP;
         endcase
-      end
-      `I_TYPE_L: begin
-        wbsel_o = `WB_MEM;
-        alusel_o = `ALU_ADD;
-      end
-      `S_TYPE: begin
-        wbsel_o = `WB_ALU;
-        alusel_o = `ALU_ADD;
-      end
-      `B_TYPE: begin
-        wbsel_o = `WB_ALU;
-        alusel_o = `ALU_ADD;
-      end
-      `I_TYPE_JALR, `J_TYPE: begin
-        wbsel_o = `WB_PC4;
-        alusel_o = `ALU_ADD;
-      end
-      `U_TYPE_LUI: begin
-        wbsel_o = `WB_IMM;
-        alusel_o = `ALU_NOP;
-      end
-      `U_TYPE_AUIPC: begin
-        wbsel_o = `WB_ALU;
-        alusel_o = `ALU_ADD;
-      end
-      default: begin
-        wbsel_o = `WB_ALU;
-        alusel_o = `ALU_NOP;
-      end
-    endcase
-  end
+    endfunction
+
+    assign wbsel_o = writeback_sel(opcode_i);
+    assign alusel_o = alu_sel(opcode_i, funct3_i, funct7_i);
 
 endmodule : control
 

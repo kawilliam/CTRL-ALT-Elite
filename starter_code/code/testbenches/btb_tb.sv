@@ -39,7 +39,8 @@ module btb_tb;
     localparam int AWIDTH = 32;
     localparam int ENTRIES = 2;
 
-    // Jump PCs used by the tests
+    // Jump PCs. Their low bits are all the same, so only the full tag tells
+    // them apart; any of them can go in either entry.
     localparam logic [31:0] J1 = 32'h0100_0000;
     localparam logic [31:0] J2 = 32'h0100_0010;
     localparam logic [31:0] J3 = 32'h0100_0020;
@@ -62,7 +63,7 @@ module btb_tb;
     btb #(
         .AWIDTH(AWIDTH),
         .ENTRIES(ENTRIES)
-    ) dut (
+    ) hut (
         .clk(clk),
         .rst(rst),
         .pc_i(pc),

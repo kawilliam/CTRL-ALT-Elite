@@ -52,7 +52,8 @@ module btb #(
     logic [PTR_BITS-1:0] wr_hit_idx;      // ...in this entry
     logic [PTR_BITS-1:0] wr_idx;          // entry written by execute
 
-    // Per-entry tag matches for fetch and update
+    // Compare both PCs against every entry. Tags are unique (an update reuses
+    // a matching entry), so at most one bit of each vector is set.
     always_comb begin
         for (int i = 0; i < ENTRIES; i++) begin
             rd_match[i] = valid[i] && (tags[i] == pc_i[AWIDTH-1:2]);
@@ -63,7 +64,7 @@ module btb #(
     assign hit_o = (rd_match != '0);
     assign wr_hit = (wr_match != '0);
 
-    // Target and index of the matching entry
+    // Select the matching entry: its target for fetch, its number for execute
     always_comb begin
         target_o = '0;
         wr_hit_idx = '0;
@@ -78,7 +79,7 @@ module btb #(
           next_victim = (current == PTR_BITS'(ENTRIES - 1)) ? '0 : current + 1'b1;
       endfunction
 
-    // Write index: matching entry or victim
+    // Update: reuse the entry of a PC already stored, else take the victim
     assign wr_idx = wr_hit ? wr_hit_idx : victim;
 
     // Valid bits and replacement pointer
@@ -93,20 +94,15 @@ module btb #(
         end
     end
 
-    // Stored PCs
+    // Stored PCs and their targets
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            for (int i = 0; i < ENTRIES; i++) tags[i] <= '0;
+            for (int i = 0; i < ENTRIES; i++) begin
+                tags[i] <= '0;
+                targets[i] <= '0;
+            end
         end else if (update_i) begin
             tags[wr_idx] <= update_pc_i[AWIDTH-1:2];
-        end
-    end
-
-    // Stored targets
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst) begin
-            for (int i = 0; i < ENTRIES; i++) targets[i] <= '0;
-        end else if (update_i) begin
             targets[wr_idx] <= update_target_i;
         end
     end

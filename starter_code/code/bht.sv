@@ -47,30 +47,35 @@ module bht #(
     logic [1:0] cur_state;                // state of the counter being trained
     logic [1:0] next_state;               // its next state
 
-    // Set index = PC[SET_BITS+1:2], tag = PC[SET_BITS+2 +: TAG_BITS]
+    // Set number for a PC: bits [SET_BITS+1:2], i.e. PC[8:2] for 128 sets.
+    // PC[1:0] is skipped because instructions are 4 bytes, so every PC ends in 00.
+    // The tag is the 8 PC bits just above the set number.
+    // Fetch and execute hold different instructions, so each gets its own set.
     assign rd_set = pc_i[SET_BITS+1:2];            // set fetch reads
     assign wr_set = update_pc_i[SET_BITS+1:2];     // set execute trains
 
-    // Fetch lookup
+    // Fetch: does either way of the set belong to this PC?
     logic rd_hit0, rd_hit1;   // per-way tag match for the fetch PC
     assign rd_hit0 = valid[rd_set][0] && (tags[rd_set][0] == pc_i[SET_BITS+2 +: TAG_BITS]);
     assign rd_hit1 = valid[rd_set][1] && (tags[rd_set][1] == pc_i[SET_BITS+2 +: TAG_BITS]);
 
-    // Predict taken when the matching counter's top bit is 1
+    // Output logic: predict taken if the matching way's counter is in its taken half (top bit 1)
     assign taken_o = (rd_hit0 && states[rd_set][0][1]) ||
                      (rd_hit1 && states[rd_set][1][1]);
 
-    // Training lookup
+    // Execute: does either way of the set belong to the branch being trained?
     logic wr_hit0, wr_hit1;   // per-way tag match for the trained PC
     logic wr_way;                         // way that gets trained
     assign wr_hit0 = valid[wr_set][0] && (tags[wr_set][0] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
     assign wr_hit1 = valid[wr_set][1] && (tags[wr_set][1] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
 
-    // Way to train
+    // Train the way that hits; on a miss, replace the least recently used way
     assign wr_way = wr_hit1 ? 1'b1 : wr_hit0 ? 1'b0 : lru[wr_set];
 
     // Next-state logic
-    // Miss: counter starts at strong not taken
+    // On a miss the replaced way starts cold (strong not taken) and applies
+    // only this branch's outcome, instead of evolving a counter that was
+    // trained by someone else.
     assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : `CTR_STRONG_NT;
 
     sat_counter_2bit ctr (
@@ -79,39 +84,22 @@ module bht #(
         .next_state_o(next_state)
     );
 
-    // Counter registers, one 2-bit counter per way
+    // State register: reset to strong not taken, advance when a branch is trained.
+    // The trained way becomes the most recently used, so the other way is next to go.
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            for (int i = 0; i < SETS; i++) states[i] <= '{default: `CTR_STRONG_NT};
+            for (int i = 0; i < SETS; i++) begin
+                states[i] <= '{default: `CTR_STRONG_NT};
+                tags[i]   <= '{default: '0};
+                valid[i]  <= '{default: 1'b0};
+                lru[i]    <= 1'b0;
+            end
         end else if (update_i) begin
             states[wr_set][wr_way] <= next_state;
+            tags[wr_set][wr_way]   <= update_pc_i[SET_BITS+2 +: TAG_BITS];
+            valid[wr_set][wr_way]  <= 1'b1;
+            lru[wr_set]            <= ~wr_way;
         end
-    end
-
-    // Tag registers
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst) begin
-            for (int i = 0; i < SETS; i++) tags[i] <= '{default: '0};
-        end else if (update_i) begin
-            tags[wr_set][wr_way] <= update_pc_i[SET_BITS+2 +: TAG_BITS];
-        end
-    end
-
-    // Valid registers
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst) begin
-            for (int i = 0; i < SETS; i++) valid[i] <= '{default: 1'b0};
-        end else if (update_i) begin
-            valid[wr_set][wr_way] <= 1'b1;
-        end
-    end
-
-    // LRU bits
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst)
-            for (int i = 0; i < SETS; i++) lru[i] <= 1'b0;
-        else if (update_i)
-            lru[wr_set] <= ~wr_way;
     end
 
     // Simulation-only checks.

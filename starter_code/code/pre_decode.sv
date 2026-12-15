@@ -48,7 +48,8 @@ module pre_decode
    assign is_jal = is_insn_i && (`OPCODE == `J_TYPE);
    assign is_branch = is_insn_i && (`OPCODE == `B_TYPE);
 
-   // Link-register (x1/x5) classification
+   // x1 and x5 are the link registers: a jump that writes one is a call, and
+   // a jalr that reads one and writes nothing is a return
    logic rd_is_link;       // destination is x1 or x5
    logic rs1_is_link;      // source is x1 or x5
    assign rd_is_link = `RD inside {`REG_RA, `REG_T0};
@@ -56,11 +57,11 @@ module pre_decode
    assign is_call_o = (is_jal || is_jalr) && rd_is_link;
    assign is_ret_o = is_jalr && (`RD == `REG_ZERO) && rs1_is_link;
 
-   // jal redirects fetch
+   // Only a jal always redirects fetch
    assign is_redir_o = is_jal;
    assign ra_o = is_insn_i ? (pc_i + `PC_INCR) : '0;
 
-   // Fetch-stage targets
+   // Targets that are known in fetch. The target of a jalr depends on rs1
    // Sign-extend a 13-bit B offset or a 21-bit J offset.
    function automatic logic [AWIDTH-1:0] sext13(input logic [12:0] field);
        sext13 = {{(AWIDTH-13){field[12]}}, field};

@@ -45,9 +45,6 @@ module ras #(
     logic [PTR_BITS-1:0] count;           // number of valid entries (0..DEPTH)
     logic [IDX_BITS-1:0] top_idx;         // entry read by a pop/lookup
     logic [IDX_BITS-1:0] push_idx;        // entry written by a push
-    logic pop_do;                         // pop only, stack non-empty
-    logic push_pop_do;                    // simultaneous push and pop
-    logic push_do;                        // push only, stack not full
 
     assign em_flag_o = (count == '0);
     assign ptr_o = count;
@@ -55,27 +52,27 @@ module ras #(
     assign push_idx = IDX_BITS'(count);
     assign target_o = em_flag_o ? '0 : stack[top_idx];
 
-    // Push/pop enables
-    assign pop_do = pop_en_i && !em_flag_o && !push_en_i;
-    assign push_pop_do = push_en_i && pop_en_i && !em_flag_o;
-    assign push_do = push_en_i && !pop_en_i && (count != DEPTH[PTR_BITS-1:0]);
 
-    // Occupancy register
     always_ff @(posedge clk or posedge rst) begin
-        if (rst)            count <= '0;
-        else if (rstr_en_i) count <= rstr_ptr_i;
-        else if (pop_do)    count <= count - 1'b1;
-        else if (push_do)   count <= count + 1'b1;
-    end
-
-    // Stack storage
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst)
-            for (int i = 0; i < DEPTH; i++) stack[i] <= '0;
-        else if (push_pop_do)
-            stack[top_idx] <= push_a_i;
-        else if (push_do)
-            stack[push_idx] <= push_a_i;
+        if (rst) begin
+            count <= '0;
+            for (int i = 0; i < DEPTH; i++) begin
+                stack[i] <= '0;
+            end
+        end else if (rstr_en_i) begin
+            count <= rstr_ptr_i;
+        end else begin
+            if (pop_en_i && !em_flag_o && !(push_en_i)) begin
+                count <= count - 1'b1;
+            end else if (push_en_i && pop_en_i && !em_flag_o) begin
+                stack[top_idx] <= push_a_i;
+            end else if (push_en_i && !pop_en_i) begin
+                if (count != DEPTH[PTR_BITS-1:0]) begin
+                    stack[push_idx] <= push_a_i;
+                    count <= count + 1'b1;
+                end
+            end
+        end
     end
 
     // Simulation-only checks

@@ -29,6 +29,11 @@
     output logic brlt_o
 );
 
+    // Check for branch type instruction
+    // BrEq = 1 if rs1 and rs2 are equal, otherwise its zero, BrUn is irrelavant
+    // Check for Brach Unsigned instructions (funct3), this is the BrUn signal
+    // BrLt = 1 if rs1 < rs2, otherwise its zero (greater than or equal, doesn't matter)
+    // For signed comparison, compare signed bit first, if equal check next bits
     // Signed or unsigned rs1 < rs2 comparison, selected by funct3.
     function automatic logic branch_less(input logic [DWIDTH-1:0] a,
                                          input logic [DWIDTH-1:0] b,
@@ -38,6 +43,7 @@
                                                     : (a[DWIDTH-2:0] < b[DWIDTH-2:0]);
     endfunction
 
+    // Default control signal outputs for non-branch instructions
     assign breq_o = (opcode_i == `B_TYPE) && (rs1_i == rs2_i);
     assign brlt_o = (opcode_i == `B_TYPE) &&
                     branch_less(rs1_i, rs2_i, funct3_i inside {`F3_BLTU, `F3_BGEU});

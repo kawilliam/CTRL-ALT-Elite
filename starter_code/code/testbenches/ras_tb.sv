@@ -46,7 +46,7 @@ module ras_tb;
       .DWIDTH(32),
       .DEPTH(DEPTH),
       .PTR_BITS(PTR_BITS)
-  ) dut (
+  ) hut (
       .clk(clk),
       .rst(rst),
       .push_en_i(push_en_i),
@@ -107,7 +107,9 @@ module ras_tb;
 
 
   initial begin
-    // Each row drives one operation; expected outputs are the state before it.
+    // Stimulus is applied on the rising edge; the DUT commits on that same edge
+    // from the prior cycle's inputs (NBA). Each row's expected outputs are the
+    // state AFTER the previous row's operation has committed.
 
     // After reset: empty
     tests.push_back('{"idle after reset: empty",
@@ -159,7 +161,9 @@ module ras_tb;
     tests.push_back('{"fill 7 G", 1, G, 0, 0, '0, F, 1'b0, PTR_BITS'(6)});
     tests.push_back('{"fill 8 H", 1, H, 0, 0, '0, G, 1'b0, PTR_BITS'(7)});
     tests.push_back('{"full top H", 0, '0, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
-    // Overflow push is dropped
+    // Overflow saturates: the push is dropped, so the stack is unchanged and the
+    // top stays H. Shifting instead would overwrite the oldest entry, which a
+    // pointer-only restore could not undo.
     tests.push_back('{"overflow push I", 1, I, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
     tests.push_back('{"full top stays H after overflow", 0, '0, 0, 0, '0, H, 1'b0, PTR_BITS'(8)});
 

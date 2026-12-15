@@ -53,10 +53,10 @@ module main_memory #(
     `endif
     localparam int MEM_WORDS = MEM_BYTES / (DWIDTH/8);
 
-    logic [DWIDTH-1:0] main_memory [0:MEM_WORDS-1];
+    logic [DWIDTH-1:0] main_memory [0:MEM_WORDS-1];   // instruction and data words
 
     `ifndef SYNTHESIS
-    logic [DWIDTH-1:0] temp_memory [0:LINECOUNT - 1];
+    logic [DWIDTH-1:0] temp_memory [0:LINECOUNT - 1];   // program image loaded from file
 
     initial begin
         string mem_path;
@@ -77,72 +77,63 @@ module main_memory #(
     `endif
 
     //---------- Instruction Load ----------//
-    logic [AWIDTH-1:0] program_counter;
+    logic [AWIDTH-1:0] program_counter;   // word index of pc_i
     assign program_counter = (pc_i - BASE_ADDR) >> 2;
 
     // READ ONLY
-    always_comb begin
-        insn_o = '0;
-        if (rst) begin
-            insn_o = '0;
-        end
+        // Instruction word read
+    function automatic logic [DWIDTH-1:0] read_insn(input logic [AWIDTH-1:0] pc,
+                                                    input logic [AWIDTH-1:0] word_idx);
+        read_insn = '0;
+        if (rst) read_insn = '0;
         else if (insnen_i) begin
             `ifndef SYNTHESIS
-            if ($isunknown(pc_i)) begin
-                insn_o = '0;
-            end
+            if ($isunknown(pc)) read_insn = '0;
             else
             `endif
-            if ((pc_i >= BASE_ADDR) &&
-                     (pc_i + 32'd3 < BASE_ADDR + MEM_BYTES)) begin
-                insn_o = main_memory[program_counter];
-            end
+            if ((pc >= BASE_ADDR) && (pc + 32'd3 < BASE_ADDR + MEM_BYTES))
+                read_insn = main_memory[word_idx];
             else begin
-                insn_o = 32'hDEAD_BEEF;
+                read_insn = 32'hDEAD_BEEF;
                 `ifndef SYNTHESIS
-                $display("IMEMORY: 00B read @0x%08h (mapped 0x%08h)",
-                         pc_i, program_counter);
+                $display("IMEMORY: 00B read @0x%08h (mapped 0x%08h)", pc, word_idx);
                 `endif
             end
         end
-    end
+    endfunction
+
+    assign insn_o = read_insn(pc_i, program_counter);
 
     // Shift byte address from memory controller to word index for memory
-    logic [AWIDTH-1:0] address;
+    logic [AWIDTH-1:0] address;   // word index of addr_i
     assign address = addr_i >> $clog2(AWIDTH/8);
 
     //---------- Memory Data Read ----------//
-    always_comb begin
-        data_o = '0;
-        if (rst) begin
-            data_o = '0;
-        end
+        // Memory data read
+    function automatic logic [DWIDTH-1:0] read_data(input logic [AWIDTH-1:0] word_idx);
+        read_data = '0;
+        if (rst) read_data = '0;
         else if (memren_i) begin
             `ifndef SYNTHESIS
-            if ($isunknown(address)) begin
-                data_o = '0;
-            end
+            if ($isunknown(word_idx)) read_data = '0;
             else
             `endif
-            begin
-                data_o = main_memory[address];
-            end
+            read_data = main_memory[word_idx];
         end
-    end
+    endfunction
+
+    assign data_o = read_data(address);
 
     //---------- Memory Data Write ----------//
     // +: is an "Index Part-Select"; [starting_bit +: width_select]
+        // Manually checking each byte lane
+    // This cycles through each byte of the memory block
+    // and checks if the byte is enabled (from the controller)
     always_ff @(posedge clk) begin
-        if (memwren_i) begin
-            // Manually checking each byte lane
-            for (int i = 0; i < (DWIDTH/8); i++) begin
-                // This cycles through each byte of the memory block
-                // and checks if the byte is enabled (from the controller)
-                if (bytelane_i[i]) begin
+        if (memwren_i)
+            for (int i = 0; i < (DWIDTH/8); i++)
+                if (bytelane_i[i])
                     main_memory[address][(i*8) +: 8] <= data_i[(i*8) +: 8];
-                end
-            end
-        end
     end
 
 endmodule : main_memory

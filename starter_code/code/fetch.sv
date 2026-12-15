@@ -29,23 +29,16 @@ module fetch #(
 	output logic [AWIDTH - 1:0] pc_o
 );
 
-    logic [AWIDTH - 1:0] pc;
+    logic [AWIDTH - 1:0] pc;   // current program counter
     assign pc_o = (rst) ? '0 : pc;
 
     // next_pc_i is the target on a jump, otherwise it's the current PC so add 4.
     // PC doesn't change on a stall.
-    always_ff @(posedge clk or posedge rst) begin
-        if (rst) begin
+        always_ff @(posedge clk or posedge rst) begin
+        if (rst)
             pc <= BASEADDR;
-        end
-        else if (pc_en_i) begin
-            if (jump_branch_i) begin
-                pc <= next_pc_i;
-            end
-            else begin
-                pc <= next_pc_i + `PC_INCR;
-            end
-        end
+        else if (pc_en_i)
+            pc <= jump_branch_i ? next_pc_i : next_pc_i + `PC_INCR;
     end
 
 endmodule : fetch
