@@ -1,7 +1,8 @@
 /*
  * Module: alu
  *
- * Description: ALU implementation for execute stage.
+ * Description: ALU implementation for execute stage. Renamed from execute.sv;
+ *              logic unchanged.
  *
  * Inputs:
  * 1) 32-bit PC pc_i

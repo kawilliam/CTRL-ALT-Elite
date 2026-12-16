@@ -16,7 +16,21 @@ parameter logic [31:0] ZERO = 32'd0;
 // NOP
 `define NOP 32'h00000013
 
+// Instruction size in bytes: the distance to the next sequential PC
+`define PC_INCR 32'd4
+// Clears bit 0 of a jalr target, as the ISA requires
+`define JALR_MASK 32'hFFFF_FFFE
+
+// Register numbers with a special meaning
+`define REG_ZERO 5'd0   // x0: always zero
+`define REG_RA   5'd1   // x1: return address
+`define REG_T0   5'd5   // x5: alternate return address
+`define REG_SP   5'd2   // x2: stack pointer
+`define REG_COUNT 32      // number of integer registers
+`define SP_INIT  32'h01100000 // initial stack pointer
+
 // Control pipeline bus
+`define CTRL_WIDTH 13
 `define PCSEL 0
 `define IMMSEL 1
 `define REGWREN 2
@@ -34,6 +48,19 @@ parameter logic [31:0] ZERO = 32'd0;
 // Memory base addr
 `define BASE_ADDR 32'h0100_0000 
 
+// Branch predictor sizes
+`define BHT_INDEX_BITS 8   // 2^8 = 256 counters
+`define BHT_TAG_BITS 8     // tag bits stored per counter
+`define BHT_WAYS 2         // ways per set
+`define BTB_ENTRIES 2      // jalr targets stored
+`define RAS_DEPTH 8        // return addresses stored
+
+// States of the 2-bit saturating counter (the top bit predicts taken)
+`define CTR_STRONG_NT 2'b00
+`define CTR_WEAK_NT   2'b01
+`define CTR_WEAK_T    2'b10
+`define CTR_STRONG_T  2'b11
+
  // Opcode constants
 `define R_TYPE       7'b0110011
 `define I_TYPE       7'b0010011
@@ -47,6 +74,9 @@ parameter logic [31:0] ZERO = 32'd0;
 
 // Reuseable instruction constants
 `define OPCODE insn_i[6:0]
+`define RD     insn_i[11:7]
+`define RS1    insn_i[19:15]
+`define RS2    insn_i[24:20]
 `define FUNCT7 insn_i[31:25]
 `define FUNCT3 insn_i[14:12]
 

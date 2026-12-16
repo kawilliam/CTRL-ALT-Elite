@@ -23,33 +23,15 @@ module igen #(
     output logic [DWIDTH-1:0] imm_o
 );
 
-  // Logic hole 3: Complete the immediate value generator
+  // Each format scatters its immediate differently, all are sign extended
   always_comb begin
     case (opcode_i)
-      `I_TYPE_L: begin
-        imm_o = {{20{insn_i[31]}}, `ITYPE_IMM};
-      end
-      `I_TYPE_JALR: begin
-        imm_o = {{20{insn_i[31]}}, `ITYPE_IMM};
-      end
-      `I_TYPE: begin
-        imm_o = {{20{insn_i[31]}}, `ITYPE_IMM};
-      end
-      `S_TYPE: begin
-        imm_o = {{20{insn_i[31]}}, `STYPE_IMM};
-      end
-      `B_TYPE: begin
-        imm_o = {{19{insn_i[31]}}, `BTYPE_IMM, 1'b0};
-      end
-      `U_TYPE_LUI, `U_TYPE_AUIPC: begin
-        imm_o = `UTYPE_IMM;
-      end
-      `J_TYPE: begin
-        imm_o = {{11{insn_i[31]}}, `JTYPE_IMM, 1'b0};
-      end
-      default: begin
-        imm_o = '0;
-      end
+      `I_TYPE, `I_TYPE_L, `I_TYPE_JALR: imm_o = {{20{insn_i[31]}}, `ITYPE_IMM};
+      `S_TYPE:                          imm_o = {{20{insn_i[31]}}, `STYPE_IMM};
+      `B_TYPE:                          imm_o = {{19{insn_i[31]}}, `BTYPE_IMM, 1'b0};
+      `U_TYPE_LUI, `U_TYPE_AUIPC:       imm_o = `UTYPE_IMM;
+      `J_TYPE:                          imm_o = {{11{insn_i[31]}}, `JTYPE_IMM, 1'b0};
+      default:                          imm_o = '0;
     endcase
   end
 

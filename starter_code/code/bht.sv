@@ -21,7 +21,7 @@
 
 module bht #(
     parameter int AWIDTH = 32,
-    parameter int INDEX_BITS = 8          // 2^8 = 256 counters in total
+    parameter int INDEX_BITS = `BHT_INDEX_BITS   // 2^8 = 256 counters in total
 )(
     // inputs
     input logic clk,
@@ -36,11 +36,11 @@ module bht #(
 );
     localparam int SET_BITS = INDEX_BITS - 1;
     localparam int SETS = 1 << SET_BITS;
-    localparam int TAG_BITS = 8;
+    localparam int TAG_BITS = `BHT_TAG_BITS;
 
-    logic [TAG_BITS-1:0] tags [SETS][2];  // upper PC bits of the stored PC
-    logic valid [SETS][2];                // way has been written
-    logic [1:0] states [SETS][2];         // state register: one 2-bit counter per way
+    logic [TAG_BITS-1:0] tags [SETS][`BHT_WAYS];  // upper PC bits of the stored PC
+    logic valid [SETS][`BHT_WAYS];                // way has been written
+    logic [1:0] states [SETS][`BHT_WAYS];         // state register: one 2-bit counter per way
     logic lru [SETS];                     // way to replace next in each set
     logic [SET_BITS-1:0] rd_set;          // set read by fetch
     logic [SET_BITS-1:0] wr_set;          // set trained by execute
@@ -55,7 +55,7 @@ module bht #(
     assign wr_set = update_pc_i[SET_BITS+1:2];     // set execute trains
 
     // Fetch: does either way of the set belong to this PC?
-    logic rd_hit0, rd_hit1;
+    logic rd_hit0, rd_hit1;   // per-way tag match for the fetch PC
     assign rd_hit0 = valid[rd_set][0] && (tags[rd_set][0] == pc_i[SET_BITS+2 +: TAG_BITS]);
     assign rd_hit1 = valid[rd_set][1] && (tags[rd_set][1] == pc_i[SET_BITS+2 +: TAG_BITS]);
 
@@ -64,7 +64,7 @@ module bht #(
                      (rd_hit1 && states[rd_set][1][1]);
 
     // Execute: does either way of the set belong to the branch being trained?
-    logic wr_hit0, wr_hit1;
+    logic wr_hit0, wr_hit1;   // per-way tag match for the trained PC
     logic wr_way;                         // way that gets trained
     assign wr_hit0 = valid[wr_set][0] && (tags[wr_set][0] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
     assign wr_hit1 = valid[wr_set][1] && (tags[wr_set][1] == update_pc_i[SET_BITS+2 +: TAG_BITS]);
@@ -76,7 +76,7 @@ module bht #(
     // On a miss the replaced way starts cold (strong not taken) and applies
     // only this branch's outcome, instead of evolving a counter that was
     // trained by someone else.
-    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : 2'b00;
+    assign cur_state = (wr_hit0 || wr_hit1) ? states[wr_set][wr_way] : `CTR_STRONG_NT;
 
     sat_counter_2bit ctr (
         .state_i(cur_state),
@@ -89,11 +89,10 @@ module bht #(
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
             for (int i = 0; i < SETS; i++) begin
-                states[i][0] <= 2'b00;
-                states[i][1] <= 2'b00;
-                valid[i][0]  <= 1'b0;
-                valid[i][1]  <= 1'b0;
-                lru[i]       <= 1'b0;
+                states[i] <= '{default: `CTR_STRONG_NT};
+                tags[i]   <= '{default: '0};
+                valid[i]  <= '{default: 1'b0};
+                lru[i]    <= 1'b0;
             end
         end else if (update_i) begin
             states[wr_set][wr_way] <= next_state;
@@ -102,5 +101,17 @@ module bht #(
             lru[wr_set]            <= ~wr_way;
         end
     end
+
+    // Simulation-only checks.
+    `ifndef SYNTHESIS
+    property p_no_dual_read_hit;
+        @(posedge clk) disable iff (rst) !(rd_hit0 && rd_hit1);
+    endproperty
+    property p_no_dual_write_hit;
+        @(posedge clk) disable iff (rst) !(wr_hit0 && wr_hit1);
+    endproperty
+    assert property (p_no_dual_read_hit) else $error("bht: two ways match one PC");
+    assert property (p_no_dual_write_hit) else $error("bht: duplicate tags while training");
+    `endif
 
 endmodule : bht

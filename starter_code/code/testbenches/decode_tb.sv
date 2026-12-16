@@ -36,6 +36,7 @@ module decode_tb;
     logic [6:0]        funct7;
     logic [4:0]        rd, rs1, rs2;
 
+    // imm_o removed: immediate generation moved to igen
     decode #(
         .DWIDTH(DWIDTH),
         .AWIDTH(AWIDTH)
@@ -97,14 +98,7 @@ module decode_tb;
             test_counter <= test_counter + 1;
         end
         else begin
-            $display("=========================================");
-            $display("Completed %0d Tests. Simulation Complete!", number_of_tests);
-            if (fails == 0)
-                $display("Test Passed  (%0d checks)", passes);
-            else
-                $display("Test Failed  (%0d of %0d checks failed)", fails, number_of_tests);
-            $display("=========================================");
-            $finish;
+            finish_test();
         end
     end
 
@@ -156,5 +150,18 @@ module decode_tb;
         $dumpvars(0, decode_tb);
         $system("date");
     end
+
+
+  // Print result summary and finish.
+  task automatic finish_test();
+    $display("=========================================");
+    $display("Completed %0d Tests. Simulation Complete!", number_of_tests);
+    if (fails == 0)
+      $display("Test Passed  (%0d checks)", passes);
+    else
+      $display("Test Failed  (%0d of %0d checks failed)", fails, number_of_tests);
+    $display("=========================================");
+    $finish;
+  endtask
 
 endmodule : decode_tb

@@ -1,7 +1,9 @@
 /*
  * Module: dx_reg
  *
- * Description: D/X stage pipeline register
+ * Description: D/X stage pipeline register. pred_npc, ras_ptr and resolved
+ *              carry the fetch prediction and RAS checkpoint into execute so a
+ *              mispredict can be detected and repaired.
  *
  * Inputs:
  * 1) clk
@@ -90,7 +92,7 @@ module dx_reg #(
   output logic [4:0] rd_o,
   output logic [4:0] rs1_o,
   output logic [4:0] rs2_o,
-  output logic [12:0] ctrl_reg_o,
+  output logic [`CTRL_WIDTH-1:0] ctrl_reg_o,
   output logic [AWIDTH-1:0] pred_npc_o,
   output logic [RAS_PTR_BITS-1:0] ras_ptr_o,
   output logic resolved_o
@@ -112,6 +114,7 @@ module dx_reg #(
       resolved_o <= 1'b0;
       ras_ptr_o <= '0;
     end else if (flush_i || stall_i) begin
+      // On a stall, fd_reg holds the instruction and we send a bubble to X
       pc_o <= '0;
       imm_o <= '0;
       rs1data_o <= '0;
@@ -140,6 +143,7 @@ module dx_reg #(
       pred_npc_o <= pred_npc_i;
       resolved_o <= resolved_i;
       ras_ptr_o <= ras_ptr_i;
+      // Order has to match the control bus bits in constants.svh
       ctrl_reg_o <= {alusel_i, wbsel_i, memwren_i, memren_i, rs2sel_i, rs1sel_i, regwren_i, immsel_i, pcsel_i};
     end
   end

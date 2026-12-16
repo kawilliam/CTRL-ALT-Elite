@@ -1,20 +1,28 @@
 /*
- * Module: ras
+ * Module: ras (Return Address Stack)
  *
- * Description: Stores the return addresses of called functions and predicts when they will be used
+ * Why this exists:
+ *   Function returns (jalr to a link register) are hard for a BTB alone:
+ *   the same return site can jump to many different callers. A small LIFO
+ *   of return PCs, pushed on calls and popped on returns, predicts the
+ *   right target for nested call/return pairs.
+ *
+ *   Fetch pushes and pops speculatively. When the pipeline redirects
+ *   (mispredict or decode flush), restore_en_i rewinds occupancy to a
+ *   checkpointed pointer so wrong-path updates do not corrupt later
+ *   predictions. Occupancy saturates at DEPTH: dropping overflow keeps
+ *   older entries intact so a pointer-only restore remains correct.
  *
  * Inputs:
- * 1) system clock clk
- * 2) reset rst
- * 3) push enable signal push_en_i
- * 4) push address push_a_i
- * 5) pop enable signal pop_en_i
- * 6) restore enable signal rstr_en_i
- * 7) restore enable pointer rstr_ptr_i
+ *   clk, rst
+ *   push_en_i / push_addr_i  — call: push return address
+ *   pop_en_i                 — return: discard top entry
+ *   restore_en_i / restore_ptr_i — rewind occupancy to a checkpoint
+ *
  * Outputs:
- * 1) predicted target address target_o
- * 2) empty stack signal em_flag_o
- * 3) stack occupancy pointer ptr_o (for mispredict checkpoint)
+ *   predicted_target_o — current top (0 if empty)
+ *   empty_o            — no valid return address
+ *   occupancy_o        — entry count (checkpoint value for restore)
  */
 
 `include "constants.svh"
@@ -22,56 +30,69 @@
 module ras #(
     parameter int DWIDTH = 32,
     parameter int AWIDTH = 32,
-    parameter int DEPTH = 8,
+    parameter int DEPTH = `RAS_DEPTH,
     parameter int PTR_BITS = $clog2(DEPTH + 1)
 )(
-    // inputs
-    input logic clk,
-    input logic rst,
-    input logic push_en_i,
-    input logic [AWIDTH-1:0] push_a_i,
-    input logic pop_en_i,
-    input logic rstr_en_i,
-    input logic [PTR_BITS-1:0] rstr_ptr_i,
+    input  logic                  clk,
+    input  logic                  rst,
 
-    // outputs
-    output logic [AWIDTH-1:0] target_o,
-    output logic em_flag_o,
-    output logic [PTR_BITS-1:0] ptr_o
+    input  logic                  push_en_i,
+    input  logic [AWIDTH-1:0]     push_addr_i,
+    input  logic                  pop_en_i,
+
+    input  logic                  restore_en_i,
+    input  logic [PTR_BITS-1:0]   restore_ptr_i,
+
+    output logic [AWIDTH-1:0]     predicted_target_o,
+    output logic                  empty_o,
+    output logic [PTR_BITS-1:0]   occupancy_o
 );
     localparam int IDX_BITS = $clog2(DEPTH);
 
-    logic [AWIDTH-1:0] stack [DEPTH];
-    logic [PTR_BITS-1:0] count;
-    logic [IDX_BITS-1:0] top_idx;
-    logic [IDX_BITS-1:0] push_idx;
+    logic [AWIDTH-1:0] return_stack [DEPTH];
+    logic [PTR_BITS-1:0] occupancy;           // valid entries: 0 .. DEPTH
+    logic [IDX_BITS-1:0] top_index;           // index of current top
+    logic [IDX_BITS-1:0] push_index;          // index written by a new push
 
-    assign em_flag_o = (count == '0);
-    assign ptr_o = count;
-    assign top_idx = IDX_BITS'(count - 1'b1);
-    assign push_idx = IDX_BITS'(count);
-    assign target_o = em_flag_o ? '0 : stack[top_idx];
+    assign empty_o            = (occupancy == '0); // empty flag to indicate if the stack is empty (for waveform visualization)
+    assign occupancy_o        = occupancy; // occupancy output to indicate the number of valid entries in the stack (for waveform visualization)
+    assign top_index          = IDX_BITS'(occupancy - 1'b1);
+    assign push_index         = IDX_BITS'(occupancy);
+    assign predicted_target_o = empty_o ? '0 : return_stack[top_index];
 
     always_ff @(posedge clk or posedge rst) begin
         if (rst) begin
-            count <= '0;
-            for (int i = 0; i < DEPTH; i++) begin
-                stack[i] <= '0;
+            occupancy <= '0;
+            for (int i = 0; i < DEPTH; i++) begin // initialize the return stack to all zeros
+                return_stack[i] <= '0;
             end
-        end else if (rstr_en_i) begin
-            count <= rstr_ptr_i;
+        end else if (restore_en_i) begin
+            // Checkpoint restore wins over push/pop in the same cycle.
+            occupancy <= restore_ptr_i;
         end else begin
-            if (pop_en_i && !em_flag_o && !(push_en_i)) begin
-                count <= count - 1'b1;
-            end else if (push_en_i && pop_en_i && !em_flag_o) begin
-                stack[top_idx] <= push_a_i;
+            // Pop alone: drop the top return address.
+            if (pop_en_i && !empty_o && !push_en_i) begin
+                occupancy <= occupancy - 1'b1;
+            // Call and return in the same cycle: replace the top in place.
+            end else if (push_en_i && pop_en_i && !empty_o) begin
+                return_stack[top_index] <= push_addr_i;
+            // Push alone: grow if there is room; saturate (drop) when full.
             end else if (push_en_i && !pop_en_i) begin
-                if (count != DEPTH[PTR_BITS-1:0]) begin
-                    stack[push_idx] <= push_a_i;
-                    count <= count + 1'b1;
+                if (occupancy != DEPTH[PTR_BITS-1:0]) begin
+                    return_stack[push_index] <= push_addr_i;
+                    occupancy <= occupancy + 1'b1;
                 end
             end
         end
     end
+
+    // Assertion to check if the occupancy does not exceed the DEPTH
+    `ifndef SYNTHESIS
+    property p_occupancy_in_range;
+        @(posedge clk) disable iff (rst) occupancy <= PTR_BITS'(DEPTH);
+    endproperty
+    assert property (p_occupancy_in_range)
+        else $error("ras: occupancy exceeds DEPTH");
+    `endif
 
 endmodule : ras

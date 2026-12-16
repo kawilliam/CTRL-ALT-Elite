@@ -1,7 +1,8 @@
 /*
  * Module: fetch
  *
- * Description: Fetch stage
+ * Description: Fetch stage. The instruction is read from memory in rv_core's
+ *              fetch path, so only the program counter is output.
  *
  */
 `include "constants.svh"

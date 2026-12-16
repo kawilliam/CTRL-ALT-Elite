@@ -1,7 +1,8 @@
 /*
  * Module: decode
  *
- * Description: Decode stage
+ * Description: Decode stage. Immediate generation moved to igen, so the
+ *              immediate and shift-amount outputs are not produced here.
  *
  * Inputs:
  * 1) clk
@@ -16,9 +17,7 @@
  * 5) 5-bit wide source 2 register ID rs2_o
  * 6) 7-bit wide funct7 funct7_o
  * 7) 3-bit wide funct3 funct3_o
- * 8) 32-bit wide immediate imm_o
- * 9) 5-bit wide shift amount shamt_o
- * 10) 7-bit width opcode_o
+ * 8) 7-bit width opcode_o
  */
 
 `include "constants.svh"

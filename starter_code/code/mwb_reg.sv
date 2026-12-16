@@ -35,7 +35,7 @@ parameter int AWIDTH=32
       input logic [DWIDTH-1:0] mdata_i,
       input logic [4:0] rd_i,
       input logic [DWIDTH-1:0] imm_i,
-      input logic [12:0] ctrl_reg_i,
+      input logic [`CTRL_WIDTH-1:0] ctrl_reg_i,
 
   // outputs
   output logic [AWIDTH-1:0] pc_o,
@@ -43,7 +43,7 @@ parameter int AWIDTH=32
   output logic [DWIDTH-1:0] mdata_o,
   output logic [4:0] rd_o,
   output logic [DWIDTH-1:0] imm_o,
-  output logic [12:0] ctrl_reg_o
+  output logic [`CTRL_WIDTH-1:0] ctrl_reg_o
 );
   always_ff @(posedge clk or posedge rst) begin
     if (rst) begin
