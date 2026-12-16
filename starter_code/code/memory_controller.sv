@@ -56,66 +56,60 @@ module memory_controller #(
  );
 
     //---------- Word algined address ----------//
-    logic [AWIDTH-1:0] address;          // byte address relative to BASE_ADDR
+    logic [AWIDTH-1:0] address;
     assign address = (addr_i - BASE_ADDR);
     assign waddr_o = {address[AWIDTH-1:OWIDTH], {OWIDTH{1'b0}}};
 
 
     //---------- Byte offset for data input/output ----------//
-    logic [OWIDTH-1:0] byte_offset;      // byte lane within the addressed word
+    logic [OWIDTH-1:0] byte_offset;
     assign byte_offset = address[OWIDTH-1:0];
 
     //---------- Data Read ----------//
     logic [DWIDTH-1:0] shifted_data;
-          //---------- Data Read ----------//
-      function automatic logic [DWIDTH-1:0] read_data(input logic [DWIDTH-1:0] raw,
-                                                      input logic [2:0] funct3,
-                                                      input logic [OWIDTH-1:0] offset);
-          logic [DWIDTH-1:0] shifted;
-          shifted = raw >> (offset * 8);
-          case (funct3)
-              `F3_LB  : read_data = {{(DWIDTH-8){shifted[7]}}, shifted[7:0]};
-              `F3_LBU : read_data = {{(DWIDTH-8){1'b0}}, shifted[7:0]};
-              `F3_LH  : read_data = {{(DWIDTH-16){shifted[15]}}, shifted[15:0]};
-              `F3_LHU : read_data = {{(DWIDTH-16){1'b0}}, shifted[15:0]};
-              default : read_data = shifted;
-          endcase
-      endfunction
-
-      assign rdata_o = (rst || !memren_i) ? '0 : read_data(mem_data_i, funct3_i, byte_offset);
+    always_comb begin
+        shifted_data = '0;
+        rdata_o = '0;
+        if (rst) begin
+            rdata_o = '0;
+        end
+        else if (memren_i) begin
+            shifted_data = (mem_data_i >> (byte_offset * 8));
+            case (funct3_i)
+                `F3_LB  : rdata_o =
+                          {{(DWIDTH-8){shifted_data[7]}}, shifted_data[7:0]};
+                `F3_LBU : rdata_o = {{(DWIDTH-8){1'b0}}, shifted_data[7:0]};
+                `F3_LH  : rdata_o =
+                          {{(DWIDTH-16){shifted_data[15]}}, shifted_data[15:0]};
+                `F3_LHU : rdata_o = {{(DWIDTH-16){1'b0}}, shifted_data[15:0]};
+                default : rdata_o = shifted_data;
+            endcase
+        end
+    end
 
     //---------- Data Write ----------//
-      function automatic logic [DWIDTH-1:0] write_data(input logic [2:0] funct3,
-                                                       input logic [DWIDTH-1:0] data);
-          case (funct3)
-              // Store byte.
-              `F3_SB:  write_data = {(DWIDTH/8){data[7:0]}};
-              // Store halfword.
-              `F3_SH:  write_data = {(DWIDTH/16){data[15:0]}};
-              // Store word.
-              `F3_SW:  write_data = {(DWIDTH/32){data[31:0]}};
-              default: write_data = '0;
-          endcase
-      endfunction
-
-      function automatic logic [(DWIDTH/8)-1:0] write_be(input logic [2:0] funct3,
-                                                        input logic [OWIDTH-1:0] offset);
-          case (funct3)
-              `F3_SB:  write_be = {{(DWIDTH/8-1){1'b0}}, 1'b1} << offset;
-              `F3_SH:  write_be = {{(DWIDTH/8-2){1'b0}}, 2'b11} << offset;
-              `F3_SW:  write_be = {{(DWIDTH/8-4){1'b0}}, 4'b1111} << offset;
-              default: write_be = '0;
-          endcase
-      endfunction
-
-      assign wdata_o = memwren_i ? write_data(funct3_i, data_i) : '0;
-      assign byteen_o = memwren_i ? write_be(funct3_i, byte_offset) : '0;
-      // Simulation-only check
-      `ifndef SYNTHESIS
-      always_comb begin
-          assert (memwren_i || (byteen_o == '0 && wdata_o == '0))
-            else $error("memory_controller: write enable without memwren");
-      end
-      `endif
-
+    always_comb begin
+        byteen_o = '0;
+        wdata_o = '0;
+        if (memwren_i) begin
+            case (funct3_i)
+                // Store byte.
+                `F3_SB : begin
+                    wdata_o = {(DWIDTH/8){data_i[7:0]}};
+                    byteen_o = {{(DWIDTH/8-1){1'b0}}, 1'b1} << byte_offset;
+                end
+                // Store halfword.
+                `F3_SH : begin
+                    wdata_o = {(DWIDTH/16){data_i[15:0]}};
+                    byteen_o = {{(DWIDTH/8-2){1'b0}}, 2'b11} << byte_offset;
+                end
+                // Store word.
+                `F3_SW : begin
+                    wdata_o = {(DWIDTH/32){data_i[31:0]}};
+                    byteen_o = {{(DWIDTH/8-4){1'b0}}, 4'b1111} << byte_offset;
+                end
+                default : ;
+            endcase
+        end
+    end
 endmodule : memory_controller
