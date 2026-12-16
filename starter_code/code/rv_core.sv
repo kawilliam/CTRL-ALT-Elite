@@ -317,16 +317,16 @@ module rv_core
     .clk(clk),
     .rst(reset),
     .push_en_i(ras_push),
-    .push_a_i(pre_ra),
+    .push_addr_i(pre_ra),
     .pop_en_i(ras_pop),
-    .rstr_en_i(mispredict || flush_d),
+    .restore_en_i(mispredict || flush_d),
     // The checkpoint must match the redirect f_pc actually takes. f_pc gives
     // an execute-stage mispredict priority over a decode redirect, because the
     // instruction in X is older, so the restore selector has the same order.
-    .rstr_ptr_i(mispredict ? dx_ras_ptr : fd_ras_ptr),
-    .target_o(ras_target),
-    .em_flag_o(ras_empty),
-    .ptr_o(ras_ptr)
+    .restore_ptr_i(mispredict ? dx_ras_ptr : fd_ras_ptr),
+    .predicted_target_o(ras_target),
+    .empty_o(ras_empty),
+    .occupancy_o(ras_ptr)
   );
 
     // ---------- F/D ---------- //
