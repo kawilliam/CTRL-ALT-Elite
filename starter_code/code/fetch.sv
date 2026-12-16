@@ -1,16 +1,8 @@
 /*
  * Module: fetch
  *
- * Description: Fetch stage, holds the PC
+ * Description: Fetch stage
  *
- * Inputs:
- * 1) clk
- * 2) rst signal
- * 3) next program counter next_pc_i (jump target or current PC)
- * 4) program counter enable pc_en_i (0 = stall)
- * 5) taken branch or jump jump_branch_i
- * Outputs:
- * 1) AWIDTH wide program counter pc_o
  */
 `include "constants.svh"
 
@@ -29,16 +21,21 @@ module fetch #(
 	output logic [AWIDTH - 1:0] pc_o
 );
 
-    logic [AWIDTH - 1:0] pc;   // current program counter
+    logic [AWIDTH - 1:0] pc;
     assign pc_o = (rst) ? '0 : pc;
 
-    // next_pc_i is the target on a jump, otherwise it's the current PC so add 4.
-    // PC doesn't change on a stall.
-        always_ff @(posedge clk or posedge rst) begin
-        if (rst)
+    always_ff @(posedge clk or posedge rst) begin
+        if (rst) begin
             pc <= BASEADDR;
-        else if (pc_en_i)
-            pc <= jump_branch_i ? next_pc_i : next_pc_i + `PC_INCR;
+        end
+        else if (pc_en_i) begin
+            if (jump_branch_i) begin
+                pc <= next_pc_i;
+            end
+            else begin
+                pc <= next_pc_i + 32'd4;
+            end
+        end
     end
 
 endmodule : fetch

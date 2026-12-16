@@ -50,50 +50,48 @@ module alu #(
         .brlt_o(brlt)
     );
 
-    // Branch decision from the comparator flags, 0 for anything but a branch
-    function automatic logic branch_taken(input logic [2:0] funct3, input logic eq, input logic lt);
-        case (funct3)
-            `F3_BEQ:           branch_taken = eq;
-            `F3_BNE:           branch_taken = !eq;
-            `F3_BLT, `F3_BLTU: branch_taken = lt;
-            `F3_BGE, `F3_BGEU: branch_taken = !lt;
-            default:           branch_taken = 1'b0;
+    // Combinational procedural block for branch control
+    always_comb begin
+        brtaken_o = 1'b0;
+        if (opcode_i == `B_TYPE) begin
+            case (funct3_i)
+                /* LH6: Complete the branch control logic to determine brtaken_o */
+                `F3_BEQ: brtaken_o = breq;
+                `F3_BNE: brtaken_o = !(breq);
+                `F3_BLT: brtaken_o = brlt;
+                `F3_BLTU: brtaken_o = brlt;
+                `F3_BGE: brtaken_o = !(brlt);
+                `F3_BGEU: brtaken_o = !(brlt);
+                default: brtaken_o = 1'b0;
+            endcase
+        end
+    end
+
+    /*
+     * Combinational procedural block for alu operations
+     */
+    always_comb begin
+        case (alusel_i)
+            // For branch, jal, and jalr instructions calculate new PC
+            `ALU_ADD: res_o = (opcode_i == `B_TYPE 
+                            || opcode_i == `J_TYPE 
+                            || opcode_i == `U_TYPE_AUIPC)
+                                ? (pc_i + imm_i)
+                                : (opcode_i == `I_TYPE_JALR)
+                                  ? ((rs1_i + imm_i) & ~32'd1)
+                                  : (opcode_i == `R_TYPE)
+                                    ? (rs1_i + rs2_i)
+                                    : (rs1_i + imm_i);
+            `ALU_SUB: res_o = rs1_i - rs2_i;
+            `ALU_AND: res_o = rs1_i & rs2_i;
+            `ALU_OR:  res_o = rs1_i | rs2_i;
+            `ALU_XOR: res_o = rs1_i ^ rs2_i;
+            `ALU_SLL: res_o = rs1_i << rs2_i[4:0];
+            `ALU_SRL: res_o = rs1_i >> rs2_i[4:0];
+            `ALU_SRA: res_o = $signed(rs1_i) >>> rs2_i[4:0];
+            `ALU_SLT:  res_o = ($signed(rs1_i) < $signed(rs2_i)) ? 32'd1 : 32'd0;
+            `ALU_SLTU: res_o = (rs1_i < rs2_i) ? 32'd1 : 32'd0;
+            default: res_o = '0;
         endcase
-    endfunction
-
-    assign brtaken_o = (opcode_i == `B_TYPE) && branch_taken(funct3_i, breq, brlt);
-
-    // Adder operands: branch, jal and auipc add to the PC, the rest add to rs1.
-    // Only R-type adds rs2, every other format adds the immediate.
-    logic pc_relative;              // the add is relative to the PC
-    logic [DWIDTH-1:0] add_a;       // adder operand A
-    logic [DWIDTH-1:0] add_b;       // adder operand B
-    logic [DWIDTH-1:0] sum;         // adder result
-    assign pc_relative = opcode_i inside {`B_TYPE, `J_TYPE, `U_TYPE_AUIPC};
-    assign add_a = pc_relative ? pc_i : rs1_i;
-    assign add_b = (opcode_i == `R_TYPE) ? rs2_i : imm_i;
-    assign sum = add_a + add_b;
-
-    // ALU result for the selected operation
-    function automatic logic [DWIDTH-1:0] alu_result(input logic [3:0] sel,
-                                                     input logic jalr,
-                                                     input logic [DWIDTH-1:0] a,
-                                                     input logic [DWIDTH-1:0] b,
-                                                     input logic [DWIDTH-1:0] add_sum);
-        case (sel)
-            `ALU_ADD: alu_result = jalr ? (add_sum & `JALR_MASK) : add_sum;
-            `ALU_SUB: alu_result = a - b;
-            `ALU_AND: alu_result = a & b;
-            `ALU_OR:  alu_result = a | b;
-            `ALU_XOR: alu_result = a ^ b;
-            `ALU_SLL: alu_result = a << b[4:0];
-            `ALU_SRL: alu_result = a >> b[4:0];
-            `ALU_SRA: alu_result = $signed(a) >>> b[4:0];
-            `ALU_SLT:  alu_result = DWIDTH'($signed(a) < $signed(b));
-            `ALU_SLTU: alu_result = DWIDTH'(a < b);
-            default: alu_result = '0;
-        endcase
-    endfunction
-
-    assign res_o = alu_result(alusel_i, opcode_i == `I_TYPE_JALR, rs1_i, rs2_i, sum);
+    end
 endmodule : alu
