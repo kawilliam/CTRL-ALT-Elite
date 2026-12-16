@@ -49,6 +49,7 @@ module pipeline_blocks_tb;
     // D/X control inputs, connected through the bit positions named in constants.svh
     wire  [12:0]  ctrl = dx_in[12:0];
 
+    // prediction/checkpoint ports tied off; this test covers the base datapath
     fd_reg #(.DWIDTH(DWIDTH), .AWIDTH(AWIDTH)) fd (
         .clk(clk), .rst(p_rst), .flush_i(flush), .stall_i(stall),
         .pc_i(fd_in[63:32]),  .insn_i(fd_in[31:0]),

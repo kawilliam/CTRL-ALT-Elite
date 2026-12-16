@@ -35,6 +35,7 @@ module fetch_tb;
     logic [AWIDTH-1:0] target;   // jump target
     logic [AWIDTH-1:0] pc;       // pc_o
 
+    // insn_o removed: the instruction is read in rv_core's fetch path
     fetch #(
         .DWIDTH(DWIDTH),
         .AWIDTH(AWIDTH),

@@ -55,6 +55,7 @@ assign immsel_o = !(opcode_i == `R_TYPE);
                        this logic.
 */
 
+// jal is resolved in fetch, so decode only selects the PC for jalr
 logic is_jump;
 assign is_jump = (opcode_i == `I_TYPE_JALR);
 

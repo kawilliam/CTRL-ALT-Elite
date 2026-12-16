@@ -1,7 +1,9 @@
 /*
  * Module: dx_reg
  *
- * Description: D/X stage pipeline register
+ * Description: D/X stage pipeline register. pred_npc, ras_ptr and resolved
+ *              carry the fetch prediction and RAS checkpoint into execute so a
+ *              mispredict can be detected and repaired.
  *
  * Inputs:
  * 1) clk

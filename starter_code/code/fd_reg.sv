@@ -1,7 +1,8 @@
 /*
  * Module: fd_reg
  *
- * Description: F/D stage pipeline register
+ * Description: F/D stage pipeline register. pred_npc and ras_ptr carry the
+ *              fetch prediction and RAS checkpoint into decode.
  *
  * Inputs:
  * 1) clk

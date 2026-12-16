@@ -36,6 +36,7 @@ module decode_tb;
     logic [6:0]        funct7;
     logic [4:0]        rd, rs1, rs2;
 
+    // imm_o removed: immediate generation moved to igen
     decode #(
         .DWIDTH(DWIDTH),
         .AWIDTH(AWIDTH)

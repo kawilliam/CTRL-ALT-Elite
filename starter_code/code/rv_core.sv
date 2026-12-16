@@ -2,6 +2,8 @@
  * Module: rv_core
  *
  * Description: Top level module that will contain sub-module instantiations.
+ *              Branch-prediction additions: pre-decode redirect, BHT/BTB/RAS,
+ *              decode-stage jalr resolution and load-result forwarding.
  *
  * Inputs:
  * 1) clk
